@@ -1,0 +1,62 @@
+/**
+ * One-shot local stack: api + worker + web.
+ * BestEffort = browser extension (apps/extension).
+ * Ctrl+C stops all children.
+ */
+import { spawn } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const children = [];
+
+/** Shared SQLite + ingest roots so api/worker/cli see the same data. */
+const sharedEnv = {
+  ...process.env,
+  LINGGO_DB_PATH: process.env.LINGGO_DB_PATH ?? path.join(root, "data", "linggo.db"),
+  LINGGO_OUTBOX: process.env.LINGGO_OUTBOX ?? path.join(root, "outbox"),
+  LINGGO_INGEST_ROOTS: process.env.LINGGO_INGEST_ROOTS ?? root,
+};
+
+function run(label, script) {
+  console.log(`[dev] starting ${label}`);
+  const child = spawn("pnpm", ["run", script], {
+    cwd: root,
+    stdio: "inherit",
+    shell: true,
+    env: sharedEnv,
+  });
+  child.on("exit", (code, signal) => {
+    console.log(`[dev] ${label} exited code=${code} signal=${signal}`);
+  });
+  children.push(child);
+}
+
+run("api", "dev:api");
+run("worker", "dev:worker");
+run("web", "dev:web");
+
+console.log(`
+linggo daily stack
+  API     http://localhost:3000/health
+  Web     http://localhost:5173
+  Worker  Official only
+  BestEffort  load apps/extension (Chrome developer mode)
+
+  Ingest:  pnpm cli ingest-file fixtures/sample-note.md
+  Docs:    docs/DAILY_USE.md · apps/extension/README.md
+`);
+
+function shutdown() {
+  for (const child of children) {
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      /* ignore */
+    }
+  }
+  process.exit(0);
+}
+
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);

@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Linggo bridge",
+  "version": "0.1.0",
+  "description": "BestEffort publish bridge for Linggo (Zhihu drafts). Load unpacked — developer mode.",
+  "permissions": ["alarms", "storage"],
+  "host_permissions": [
+    "http://127.0.0.1:3000/*",
+    "http://localhost:3000/*",
+    "https://www.zhihu.com/*",
+    "https://zhuanlan.zhihu.com/*",
+    "https://api.zhihu.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Linggo bridge",
+    "default_popup": "popup.html"
+  }
+}

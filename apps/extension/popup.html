@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Linggo bridge</title>
+    <style>
+      body {
+        font: 13px/1.4 system-ui, sans-serif;
+        margin: 12px;
+        width: 280px;
+        color: #1a1a1a;
+      }
+      h1 {
+        font-size: 14px;
+        margin: 0 0 8px;
+      }
+      .row {
+        margin: 6px 0;
+      }
+      code {
+        font-size: 11px;
+      }
+      button {
+        margin-top: 8px;
+        width: 100%;
+        padding: 6px;
+        cursor: pointer;
+      }
+      .ok {
+        color: #0a7;
+      }
+      .bad {
+        color: #c33;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Linggo bridge</h1>
+    <div class="row">知乎登录：<span id="zhihu">…</span></div>
+    <div class="row">API：<span id="api">…</span></div>
+    <div class="row">最近：<span id="last">…</span></div>
+    <div class="row bad" id="err"></div>
+    <label class="row"
+      >API Base
+      <input id="apiBase" placeholder="http://127.0.0.1:3000" />
+    </label>
+    <button type="button" id="save">保存 API</button>
+    <button type="button" id="tick">立即认领</button>
+    <script src="popup.js"></script>
+  </body>
+</html>

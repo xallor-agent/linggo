@@ -1,0 +1,272 @@
+import { randomUUID } from "node:crypto";
+import type { PlatformId } from "@linggo/core";
+import type { NoteVersionRow, PlatformPostRow, PublishJobRow } from "@linggo/db";
+import { getFormatter, rewriteMarkdownImages } from "@linggo/formatter";
+import { getPublisher } from "@linggo/publisher";
+import type { ApplicationService } from "./application-service.js";
+import { listAssetsForVersion } from "./ingest.js";
+import { asPublishStatus, now } from "./util.js";
+
+export type ExtensionClaimedJob = {
+  outboxId: string;
+  jobId: string;
+  platform: PlatformId;
+  title: string;
+  contentHtml: string;
+};
+
+/** In-process heartbeat — single local API process. */
+let lastExtensionHeartbeatAt = 0;
+let lastExtensionMeta: { version?: string; platforms?: string[] } = {};
+
+export function recordExtensionHeartbeat(meta?: { version?: string; platforms?: string[] }): void {
+  lastExtensionHeartbeatAt = Date.now();
+  if (meta) lastExtensionMeta = meta;
+}
+
+export function getExtensionStatus(staleMs = 20_000): {
+  connected: boolean;
+  lastSeenAt: string | null;
+  staleMs: number;
+  meta: { version?: string; platforms?: string[] };
+} {
+  const connected =
+    lastExtensionHeartbeatAt > 0 && Date.now() - lastExtensionHeartbeatAt < staleMs;
+  return {
+    connected,
+    lastSeenAt: lastExtensionHeartbeatAt
+      ? new Date(lastExtensionHeartbeatAt).toISOString()
+      : null,
+    staleMs,
+    meta: lastExtensionMeta,
+  };
+}
+
+/**
+ * Claim BestEffort outbox jobs for the browser extension.
+ * Node Worker must never process these platforms.
+ */
+export async function claimExtensionJobs(
+  svc: ApplicationService,
+  limit = 3,
+): Promise<ExtensionClaimedJob[]> {
+  recordExtensionHeartbeat();
+  const reserved = await svc.queue.reserve(limit, `extension:${randomUUID()}`);
+  const claimed: ExtensionClaimedJob[] = [];
+
+  for (const qj of reserved) {
+    const jobId = String(qj.payload.jobId ?? "");
+    if (!jobId) {
+      await svc.queue.fail(qj.id, "missing jobId", { permanent: true });
+      continue;
+    }
+
+    const job = svc.db.get<PublishJobRow>("SELECT * FROM publish_jobs WHERE id = ? LIMIT 1", [
+      jobId,
+    ]);
+    if (!job) {
+      await svc.queue.fail(qj.id, "job row missing", { permanent: true });
+      continue;
+    }
+
+    let tier: string;
+    try {
+      tier = getPublisher(job.platform as PlatformId).tier;
+    } catch {
+      await svc.queue.fail(qj.id, `unsupported platform ${job.platform}`, { permanent: true });
+      continue;
+    }
+
+    if (tier !== "best_effort") {
+      await svc.queue.release(qj.id, { deferMs: 2_000 });
+      continue;
+    }
+
+    const st = asPublishStatus(job.status);
+    if (st === "drafted" || st === "published") {
+      await svc.queue.ack(qj.id);
+      continue;
+    }
+
+    try {
+      const prepared = prepareBestEffortPayload(svc, job);
+      if (st === "pending" || st === "failed" || st === "simulated") {
+        if (st === "failed" || st === "simulated") {
+          svc.transitionPublishSync(jobId, "pending");
+        }
+        svc.transitionPublishSync(jobId, "rendering");
+        svc.db.run(
+          "UPDATE publish_jobs SET attempts = attempts + 1, error = NULL, updated_at = ? WHERE id = ?",
+          [now(), jobId],
+        );
+        svc.transitionPublishSync(jobId, "submitting");
+      } else if (st === "rendering") {
+        svc.transitionPublishSync(jobId, "submitting");
+      } else if (st !== "submitting") {
+        throw new Error(`cannot claim job in status ${st}`);
+      }
+
+      claimed.push({
+        outboxId: qj.id,
+        jobId,
+        platform: job.platform as PlatformId,
+        title: prepared.title,
+        contentHtml: prepared.contentHtml,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      try {
+        svc.transitionPublishSync(jobId, "failed");
+      } catch {
+        svc.db.run(
+          "UPDATE publish_jobs SET status = ?, error = ?, updated_at = ? WHERE id = ?",
+          ["failed", message, now(), jobId],
+        );
+      }
+      svc.db.run("UPDATE publish_jobs SET error = ?, updated_at = ? WHERE id = ?", [
+        message,
+        now(),
+        jobId,
+      ]);
+      await svc.queue.fail(qj.id, message, { permanent: false, backoffMs: 8_000 });
+    }
+  }
+
+  return claimed;
+}
+
+function prepareBestEffortPayload(
+  svc: ApplicationService,
+  job: PublishJobRow,
+): { title: string; contentHtml: string } {
+  const version = svc.db.get<NoteVersionRow>("SELECT * FROM note_versions WHERE id = ? LIMIT 1", [
+    job.note_version_id,
+  ]);
+  if (!version) throw new Error(`note version not found: ${job.note_version_id}`);
+
+  const platform = job.platform as PlatformId;
+  const assetRows = listAssetsForVersion(svc.db, version.id);
+  const mapping: Record<string, string> = {};
+  for (const a of assetRows) {
+    if (a.source_ref) mapping[a.source_ref] = a.local_path;
+  }
+  const bodyMarkdown = Object.keys(mapping).length
+    ? rewriteMarkdownImages(version.body_markdown, mapping)
+    : version.body_markdown;
+
+  const payload = getFormatter(platform).format({
+    title: version.title,
+    bodyMarkdown,
+  });
+  const contentHtml =
+    payload.contentType === "html"
+      ? payload.body
+      : `<p>${payload.body.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>")}</p>`;
+
+  return { title: payload.title, contentHtml };
+}
+
+export async function completeExtensionJob(
+  svc: ApplicationService,
+  input: {
+    jobId: string;
+    outboxId: string;
+    ok: boolean;
+    externalId?: string;
+    draftUrl?: string;
+    error?: string;
+  },
+): Promise<void> {
+  recordExtensionHeartbeat();
+  const job = svc.db.get<PublishJobRow>("SELECT * FROM publish_jobs WHERE id = ? LIMIT 1", [
+    input.jobId,
+  ]);
+  if (!job) throw new Error(`job not found: ${input.jobId}`);
+
+  if (!input.ok) {
+    const message = input.error ?? "extension publish failed";
+    try {
+      const st = asPublishStatus(job.status);
+      if (st !== "failed") svc.transitionPublishSync(input.jobId, "failed");
+    } catch {
+      svc.db.run(
+        "UPDATE publish_jobs SET status = ?, error = ?, updated_at = ? WHERE id = ?",
+        ["failed", message, now(), input.jobId],
+      );
+    }
+    svc.db.run("UPDATE publish_jobs SET error = ?, updated_at = ? WHERE id = ?", [
+      message,
+      now(),
+      input.jobId,
+    ]);
+    await svc.queue.fail(input.outboxId, message, { permanent: false, backoffMs: 10_000 });
+    await svc.domainEvents.emit({
+      type: "PublishFailed",
+      at: now(),
+      payload: { jobId: input.jobId, error: message },
+    });
+    return;
+  }
+
+  const externalId = input.externalId?.trim();
+  if (!externalId) throw new Error("externalId required on success");
+
+  const existing = svc.db.get<PlatformPostRow>(
+    "SELECT * FROM platform_posts WHERE publish_job_id = ? LIMIT 1",
+    [input.jobId],
+  );
+  if (existing?.status === "simulated") {
+    svc.db.run("DELETE FROM platform_posts WHERE publish_job_id = ?", [input.jobId]);
+  }
+  if (!existing || existing.status === "simulated") {
+    try {
+      svc.db.run(
+        `INSERT INTO platform_posts
+        (id, tenant_id, publish_job_id, platform, external_id, draft_url, status, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          randomUUID(),
+          job.tenant_id,
+          input.jobId,
+          job.platform,
+          externalId,
+          input.draftUrl ?? null,
+          "drafted",
+          now(),
+        ],
+      );
+    } catch {
+      /* race */
+    }
+  }
+
+  const after = asPublishStatus(job.status);
+  if (after === "submitting" || after === "rendering" || after === "pending") {
+    if (after === "pending") {
+      svc.transitionPublishSync(input.jobId, "rendering");
+      svc.transitionPublishSync(input.jobId, "submitting");
+    } else if (after === "rendering") {
+      svc.transitionPublishSync(input.jobId, "submitting");
+    }
+    svc.transitionPublishSync(input.jobId, "drafted");
+  } else if (after !== "drafted" && after !== "published") {
+    svc.transitionPublishSync(input.jobId, "drafted");
+  }
+  svc.db.run("UPDATE publish_jobs SET error = NULL, updated_at = ? WHERE id = ?", [
+    now(),
+    input.jobId,
+  ]);
+  await svc.queue.ack(input.outboxId);
+  await svc.domainEvents.emit({
+    type: "DraftCreated",
+    at: now(),
+    payload: {
+      jobId: input.jobId,
+      platform: job.platform,
+      externalId,
+      draftUrl: input.draftUrl,
+      simulated: false,
+      via: "extension",
+    },
+  });
+}

@@ -1,0 +1,24 @@
+{
+  "name": "linggo",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "dev": "node scripts/dev-all.mjs",
+    "dev:api": "pnpm --filter @linggo/api dev",
+    "dev:worker": "pnpm --filter @linggo/worker dev",
+    "dev:web": "pnpm --filter @linggo/web dev",
+    "vault:watch": "node scripts/vault-watch.mjs",
+    "db:migrate": "pnpm --filter @linggo/db migrate",
+    "cli": "pnpm --filter @linggo/cli exec tsx src/index.ts",
+    "test": "pnpm -r run test",
+    "e2e:stub": "pnpm --filter @linggo/cli exec tsx src/index.ts e2e-stub",
+    "e2e:official": "pnpm --filter @linggo/cli exec tsx src/index.ts e2e-official"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
+  }
+}

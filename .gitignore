@@ -1,0 +1,32 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Build
+dist
+*.tsbuildinfo
+coverage
+
+# Data / runtime
+data
+*.db
+*.db-journal
+outbox
+.env
+.env.local
+
+# Reference clones (read-only; never ship)
+references/
+
+# IDE / OS
+.DS_Store
+Thumbs.db
+.idea
+.vscode
+.cursor
+*.log
+
+# Accidental local screenshots
+/*.png
+/*.jpg
+/*.jpeg
