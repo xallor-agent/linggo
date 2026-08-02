@@ -23,8 +23,15 @@ references/
 Thumbs.db
 .idea
 .vscode
-.cursor
 *.log
+
+# Cursor：共享 rules；忽略本机密钥与个性化
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
+.cursor/mcp.json
+.cursor/**/*secret*
+.cursor/**/*.local.*
 
 # Accidental local screenshots
 /*.png

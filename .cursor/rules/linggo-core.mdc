@@ -1,0 +1,40 @@
+---
+description: Linggo 核心开发约定（前端栈、站内交互、去冗余、模块职责）
+alwaysApply: true
+---
+
+# Linggo 核心约定
+
+完整条文见仓库根目录 [`AGENTS.md`](../../AGENTS.md)。协作时必须遵守下列要点。
+
+## 前端栈
+
+- `apps/web` UI 只用 **React** + **Radix/shadcn**（`src/components/ui/*`）+ Tailwind。
+- 禁止再新增：大段 `innerHTML` 拼页面、原生 `<select>` 做产品级菜单、平行整站 `styles.css`（局部 Vditor 覆盖除外）。
+- 业务 API / 领域逻辑放 `modules/`（或包内），不要塞进组件变成第二套 app。
+
+## 站内交互
+
+- 禁止对站内 CRUD 使用 `window.confirm` / `alert` / `prompt`；用站内 Dialog / toast。
+- 用户已明确选择目标时不要二次确认；不可逆删除用站内确认组件。
+
+## 去冗余
+
+- 去冗余 = 净删除或原地改薄，禁止叠壳（新 wrapper / 大段 override 盖旧样式）。
+- 改样式优先改已有选择器；无用规则删除。
+
+## 模块职责
+
+- **内容库**：列表、组织、阶段、发送到平台草稿。
+- **工作台**：编辑附属（改写、保存、预览、AI）；不要把「发送到平台」挂成主 CTA。
+- **发布中心**：任务队列与平台账号。
+
+## 运行时
+
+- 嵌入式 API 加载 `@linggo/application` 一次；改 application 后须**重启 Vite**。
+- AI / 手动编辑写正文须走 Application，禁止只改前端本地态。
+
+## 文档
+
+- 产品定位：[`docs/VISION.md`](../../docs/VISION.md)、[`docs/PRODUCT.md`](../../docs/PRODUCT.md)
+- Agent 契约：[`docs/AGENT_SURFACE.md`](../../docs/AGENT_SURFACE.md)
