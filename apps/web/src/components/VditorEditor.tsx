@@ -1,87 +1,92 @@
 import { useEffect, useRef } from "react";
-import {
-  destroyEditor,
-  getEditorSurface,
-  getMarkdown,
-  initEditor,
-  setEditorSurface,
-  setMarkdown,
-  type EditorSurface,
-} from "../../editor";
+import { workbenchEditor, type EditorSurface } from "@/editor/EditorAdapter";
 import { cn } from "@/lib/utils";
 
 type Props = {
   value: string;
   surface: EditorSurface;
   className?: string;
+  /** When true, skip mounting until document session is ready. */
+  deferInit?: boolean;
   onChange?: (markdown: string) => void;
-  onSurfaceChange?: (surface: EditorSurface) => void;
   onReady?: () => void;
 };
 
+/** React view over `workbenchEditor`. Surface is owned by AppState. */
 export function VditorEditor({
   value,
   surface,
   className,
+  deferInit = false,
   onChange,
-  onSurfaceChange,
   onReady,
 }: Props) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const mountedRef = useRef(false);
+  const hostRef = useRef<HTMLDivElement | null>(null);
   const valueRef = useRef(value);
+  const surfaceRef = useRef(surface);
+  const onChangeRef = useRef(onChange);
+  const onReadyRef = useRef(onReady);
   valueRef.current = value;
+  surfaceRef.current = surface;
+  onChangeRef.current = onChange;
+  onReadyRef.current = onReady;
 
   useEffect(() => {
+    if (deferInit) return;
     const host = hostRef.current;
     if (!host) return;
 
     let cancelled = false;
 
-    void initEditor({
-      host,
-      value: valueRef.current,
-      surface,
-      onChange: (md) => onChange?.(md),
-      onSurfaceRequest: (next) => onSurfaceChange?.(next),
-    }).then(() => {
-      if (cancelled) return;
-      mountedRef.current = true;
-      onReady?.();
-    });
+    void workbenchEditor
+      .mount({
+        host,
+        value: valueRef.current,
+        surface: surfaceRef.current,
+        onChange: (md) => onChangeRef.current?.(md),
+      })
+      .then(async () => {
+        if (cancelled) return;
+        const latest = valueRef.current;
+        if (latest !== workbenchEditor.getMarkdown()) {
+          await workbenchEditor.setMarkdown(latest);
+        }
+        if (cancelled) return;
+        onReadyRef.current?.();
+      });
 
     return () => {
       cancelled = true;
-      destroyEditor();
-      mountedRef.current = false;
+      workbenchEditor.destroy();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- init once per mount
-  }, []);
+  }, [deferInit]);
 
   useEffect(() => {
-    if (!mountedRef.current) return;
-    const current = getMarkdown();
-    if (current !== value) {
-      void setMarkdown(value);
-    }
-  }, [value]);
+    if (deferInit) return;
+    void workbenchEditor.setMarkdown(value);
+  }, [value, deferInit]);
 
   useEffect(() => {
-    if (!mountedRef.current) return;
-    const current = getEditorSurface();
-    if (current !== surface) {
-      void setEditorSurface(surface);
-    }
-  }, [surface]);
+    if (deferInit) return;
+    void (async () => {
+      if (workbenchEditor.getSurface() !== surface) {
+        await workbenchEditor.setSurface(surface);
+      }
+    })();
+  }, [surface, deferInit]);
 
   return (
     <div
       ref={hostRef}
       className={cn("vditor-host h-full min-h-0 w-full overflow-hidden bg-surface", className)}
     >
-      <div id="vditor" className="h-full" />
+      {deferInit ? (
+        <div className="flex h-full items-center justify-center text-sm text-muted">
+          正在加载文档…
+        </div>
+      ) : (
+        <div id="vditor" className="h-full" />
+      )}
     </div>
   );
 }
-
-export { getMarkdown, getEditorSurface };

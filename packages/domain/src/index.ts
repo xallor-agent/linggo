@@ -37,8 +37,9 @@ const PUBLISH_ALLOWED: Record<PublishJobStatus, readonly PublishJobStatus[]> = {
   pending: ["rendering", "failed"],
   rendering: ["submitting", "failed"],
   submitting: ["drafted", "published", "failed", "simulated"],
-  drafted: ["published", "failed", "submitting"],
-  published: [],
+  /** pending = user clicked send again → re-claim / re-deliver */
+  drafted: ["published", "failed", "submitting", "pending"],
+  published: ["pending"],
   failed: ["pending"],
   simulated: ["pending"],
 };

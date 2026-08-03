@@ -3,9 +3,7 @@
 export type View = "content" | "workspace" | "publish" | "settings";
 
 /** Right-hand panel in the workbench. */
-export type RightMode = "off" | "platform" | "agent";
-
-export type ContentLayout = "list" | "grid";
+export type RightMode = "off" | "platform" | "agent" | "outline";
 
 /**
  * Library-facing stage filter (simplified for user mental model).
@@ -95,6 +93,7 @@ export type PublishJobLine = {
   status: JobStatus;
   updatedAt: string;
   error?: string | null;
+  draftUrl?: string | null;
 };
 
 /** A content → multi-platform dispatch unit. */

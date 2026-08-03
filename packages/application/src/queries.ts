@@ -118,11 +118,17 @@ export function listJobsDetailed(db: AppDb, tenantId = DEFAULT_TENANT_ID) {
       "SELECT * FROM platform_posts WHERE publish_job_id = ? LIMIT 1",
       [job.id],
     );
+    const version = db.get<NoteVersionRow>(
+      "SELECT * FROM note_versions WHERE id = ? LIMIT 1",
+      [job.note_version_id],
+    );
     return {
       ...job,
       tier,
       draftUrl: post?.draft_url ?? null,
       externalId: post?.external_id ?? null,
+      sourceDocId: version?.source_doc_id ?? null,
+      title: version?.title ?? "(无标题)",
     };
   });
 }

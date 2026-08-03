@@ -7,6 +7,8 @@ import {
   collectNoteAssets,
   extractCoverFromFrontmatter,
   extractMarkdownImageRefs,
+  localFileToDataUri,
+  assetRowsToDataUriMapping,
 } from "../src/assets.js";
 
 describe("asset pipeline helpers", () => {
@@ -64,5 +66,22 @@ cover: ./cover.png
     });
     assert.equal(result.assets.length, 0);
     assert.ok(result.warnings.some((w) => w.includes("escapes") || w.includes("rejected")));
+  });
+
+  it("converts local files to data URIs for extension upload", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "linggo-datauri-"));
+    const img = path.join(dir, "pic.png");
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    await fs.writeFile(img, png);
+    const uri = await localFileToDataUri(img, "image/png");
+    assert.match(uri, /^data:image\/png;base64,/);
+
+    const mapping = await assetRowsToDataUriMapping([
+      { source_ref: "./pic.png", local_path: img, content_type: "image/png" },
+    ]);
+    assert.equal(mapping["./pic.png"], uri);
   });
 });

@@ -1,7 +1,5 @@
-import { SOURCE_LABEL, displayStageLabel } from "./labels";
 import type { AppState } from "./state";
 import type { ContentItem, ContentStage, Project, ProjectScope } from "./types";
-import { formatDateTime } from "./util";
 
 export type ProjectNavItem = {
   key: ProjectScope;
@@ -11,7 +9,7 @@ export type ProjectNavItem = {
   renamable: boolean;
 };
 
-export function findProject(state: AppState, projectId: string | null): Project | undefined {
+function findProject(state: AppState, projectId: string | null): Project | undefined {
   if (!projectId) return undefined;
   return state.projects.find((p) => p.id === projectId);
 }
@@ -81,27 +79,6 @@ export function filterContents(state: AppState): ContentItem[] {
 export function resolveNewContentProjectId(state: AppState): string | "pick" {
   if (state.projectScope === "all") return "pick";
   return state.projectScope;
-}
-
-export function metaLine(state: AppState, item: ContentItem, suffix?: string): string {
-  const proj = projectName(state, item.projectId);
-  const stage = displayStageLabel(item.stage);
-  if (suffix) {
-    return `${proj} · ${stage} · ${SOURCE_LABEL[item.source]} · ${suffix}`;
-  }
-  return `${proj} · ${stage} · ${SOURCE_LABEL[item.source]} · ${formatDateTime(item.updatedAt)}`;
-}
-
-export function targetsLabel(targets: string[]): string {
-  if (!targets.length) return "—";
-  return targets
-    .map((t) => {
-      if (t === "wechat_oa") return "公众号";
-      if (t === "zhihu") return "知乎";
-      if (t === "csdn") return "CSDN";
-      return t;
-    })
-    .join("、");
 }
 
 export function projectScopeLabel(state: AppState, scope: ProjectScope): string {

@@ -64,11 +64,74 @@
 
 ## 相关原则（简）
 
-- 嵌入式 API（Vite）加载 `@linggo/application` 一次；改 application 后须**重启 Vite**，仅刷新页面不够。
+- 嵌入式 API（Vite）加载 `@linggo/application` / 其依赖的 workspace 包 **一次**；改 application、formatter、domain、db 等后须 **rebuild 对应包并重启 Vite**，仅刷新页面不够。
 - 导入结果文案须区分成功 / 部分完成 / 失败；全失败不得写「导入完成」。
 - 本地 `remote_id`（`local:{projectId}:{path}`）随跨项目移动必须更新；勿只改 `project_id`。
+
+## Clean-room / 社区借鉴：用思路，禁止另起炉灶
+
+**教训（2026-08）：** 知乎块间距问题中，把 Wechatsync `compactHtml`（扩展内 **DOM TreeWalker**）「借鉴」成 Node 字符串按 `<pre>` 切开再压 `>\s+<`。测例只锁字符串相邻、文档却写成已对齐。用户指出：clean-room ≠ 不能碰社区思路；**能用社区控制流就用**，不要自己编不等价算法。
+
+### 必须遵守
+
+- **Clean-room** = MIT 下按参考的**行为/控制流**重写，不 vendor GPL 源码；**不是**「忽略参考、发明另一套」。
+- 借鉴前先读 `references/` 里**真实实现位置**（知乎 compact 在 `content-processor.ts` TreeWalker，不在 `zhihu.ts` 里随便猜）。
+- 社区用 DOM / 扩展侧预处理的，优先：**linkedom（或同等 DOM）复刻同一控制流**，或在有真实 DOM 的层做；禁止用「看起来差不多」的正则冒充等价。
+- 处理顺序也要对齐参考（例：Wechatsync 是 **先 compact，再 removeEmptyLines**；反了会留下夹在空段之间的空白文本节点）。
+
+### 自检
+
+动手前问：参考实现的**执行环境**（浏览器 DOM vs Node 字符串）和**步骤顺序**我是否照做了？若否，禁止在 `REFERENCES.md` 写「已对齐」。
+
+## 文档诚实：禁止把「未对齐」写成「已借鉴」
+
+**教训（2026-08）：** `REFERENCES.md` copy log 曾把不等价的字符串 compact 登记为 wechatsync compactHtml 的 clean-room rewrite，造成后续代理默认「这块已对齐」继续在错误层打补丁——属于**严重误导**。
+
+### 必须遵守
+
+- copy log / ADR / 注释：**未通过行为契约或闸门测例前，不得写「已对齐 / clean-room rewrite 完成」**。
+- 半成品必须标明 **`partial / incorrect`**，并写清差在哪（环境、算法、缺步骤）。
+- 修正后追加新行说明纠正，不要默默改历史假装从未错。
+- 详见 [`docs/REFERENCES.md`](docs/REFERENCES.md) Rules 4–5。
+
+## 知乎投递 / formatter：禁止臆造产品行为
+
+**教训（2026-08）：**
+
+1. Mermaid 图渲染后把 fence 语言名写进 `alt` / `data-caption`（`"mermaid"`），知乎编辑区图下出现「mermaid」标题；旧测例甚至 **要求** `data-caption="mermaid"`，把错误测成正确。
+2. 间距只靠字符串测例「绿了」就宣称修好，未验证 claim→扩展 PATCH→知乎编辑器观感；Vite 未重启时看起来又像没修好。
+
+### 必须遵守
+
+- **禁止**用 fence 语言名、占位符、技术枚举当用户可见图注/标题；无真实标题时 **caption/alt 留空**（不要猜一个通用名）。
+- 知乎相关改动须保留/补充闸门测例（`packages/formatter`：`zhihu-publish-gates` 等）：至少覆盖 **无 mermaid/graphviz 图注**、**p/pre/h3 交界无多余空白文本节点**；禁止再写「必须带 mermaid caption」类断言。
+- 验收以 **投递链路真实行为** 为准，不以「我猜 Draft 会怎样」或仅字符串相邻代替。
+- 扩展是 thin transport（ADR-0003）：MD→HTML / Mermaid 在 `@linggo/formatter`；但 **DOM 级 preprocess 规则**须与社区同控制流（见 `shared/dom-preprocess.ts`），不要再发明第三套 compact。
+
+## 改完代码必须自动收尾（rebuild + 重启以应用）
+
+**教训（2026-08）：** 改了 `@linggo/formatter` / `@linggo/application` 后只改源码、不 rebuild、不重启 Vite，用户按「已修复」去验证，编辑器仍是旧行为，造成「老修不好」的假象。用户明确要求：**收尾工作由代理自动做**，不要只口头提醒用户。
+
+### 必须遵守
+
+改完并准备让用户验证（或宣称已修好）之前，代理须**自己执行**适用收尾，不得只说「请你 rebuild / 重启」：
+
+| 改动范围 | 必须做的收尾 |
+|----------|----------------|
+| `packages/formatter` | `pnpm --filter @linggo/formatter build`（及必要 test） |
+| `packages/application` / `domain` / `db` / `queue` 等被 Vite embedded-api 加载的包 | 对应 `pnpm --filter <pkg> build` |
+| 上述任一 + 本地 `pnpm dev` / Vite `:5173` 在跑 | **重启 Vite**（停掉占用 5173 的进程，再 `pnpm --filter @linggo/web dev` 或仓库约定的 `pnpm dev`） |
+| `apps/extension` | 提醒用户在 `chrome://extensions` **重新加载**扩展（扩展无本机 rebuild 热更）；若本轮同时改了 API/formatter，仍须先完成上表 rebuild+Vite 重启 |
+
+- 浏览器硬刷新 **不能**替代 Vite 重启（embedded-api 启动时 load 一次）。
+- 收尾完成后在回复里用一句话写明已执行的命令（例如「已 rebuild formatter 并重启 5173」），便于核对。
+
+### 自检
+
+若用户接下来要在知乎/发布中心验证，问自己：当前 5173 进程是否已加载**本轮**的 dist？若不确定，先重启再回答「可以验」。
 
 ## 文档索引
 
 - 产品与原理：[`README.md`](README.md)
 - Agent / HTTP 表面：[`docs/AGENT_SURFACE.md`](docs/AGENT_SURFACE.md)
+- 参考仓与 copy log：[`docs/REFERENCES.md`](docs/REFERENCES.md)

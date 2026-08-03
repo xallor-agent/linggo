@@ -34,6 +34,23 @@ export async function saveNoteVersion(
     [input.sourceDocId],
   );
   if (latest && latest.content_hash === hash && latest.title === input.title) {
+    // Content unchanged — still move toward a reviewable status when needed.
+    const status = doc.status as ContentStatus;
+    if (status === "approved" || status === "in_review") {
+      return { noteVersionId: latest.id, reused: true };
+    }
+    svc.db.transaction(() => {
+      if (status === "ingested") {
+        svc.transitionContentSync(input.sourceDocId, "organizing");
+        svc.transitionContentSync(input.sourceDocId, "organized");
+        svc.transitionContentSync(input.sourceDocId, "in_review");
+      } else if (status === "organizing") {
+        svc.transitionContentSync(input.sourceDocId, "organized");
+        svc.transitionContentSync(input.sourceDocId, "in_review");
+      } else if (status === "organized" || status === "rejected") {
+        svc.transitionContentSync(input.sourceDocId, "in_review");
+      }
+    });
     return { noteVersionId: latest.id, reused: true };
   }
 

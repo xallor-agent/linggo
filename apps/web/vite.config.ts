@@ -9,6 +9,13 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      // apps/web → packages/formatter (alias must be ../../ not ../)
+      "@linggo/formatter": path.resolve(
+        __dirname,
+        "../../packages/formatter/src/index.ts",
+      ),
+      "@linggo/core": path.resolve(__dirname, "../../packages/core/src/index.ts"),
+      "@linggo/domain": path.resolve(__dirname, "../../packages/domain/src/index.ts"),
     },
   },
   server: {
@@ -25,7 +32,20 @@ export default defineConfig({
       : undefined,
   },
   optimizeDeps: {
-    exclude: ["@linggo/db", "@linggo/application"],
+    exclude: [
+      "@linggo/db",
+      "@linggo/application",
+      "puppeteer-core",
+      "jsdom",
+      "node:child_process",
+      "node:fs/promises",
+    ],
+    include: ["mermaid"],
+  },
+  build: {
+    rollupOptions: {
+      external: ["puppeteer-core", "node:child_process", "node:fs/promises"],
+    },
   },
   ssr: {
     noExternal: [],

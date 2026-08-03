@@ -9,6 +9,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./assets": {
+      "types": "./dist/assets.d.ts",
+      "import": "./dist/assets.js"
     }
   },
   "scripts": {
@@ -16,9 +20,14 @@
     "test": "node --import tsx --test src/**/*.test.ts tests/**/*.test.ts"
   },
   "dependencies": {
-    "@linggo/core": "workspace:*"
+    "@linggo/core": "workspace:*",
+    "linkedom": "^0.18.11",
+    "marked": "^18.0.6",
+    "mermaid": "^11",
+    "puppeteer-core": "^25.4.0"
   },
   "devDependencies": {
+    "@types/marked": "^6.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

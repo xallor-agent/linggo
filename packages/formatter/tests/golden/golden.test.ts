@@ -14,9 +14,10 @@ describe("golden formatters", () => {
     const out = new WechatOaFormatter().format({ title: "Hello wechat", bodyMarkdown: input });
     // strip leading h1-ish content handled as body paragraphs
     assert.equal(out.contentType, "html");
-    assert.ok(out.body.includes("<strong>bold</strong>"));
-    assert.ok(out.body.includes("<code>code</code>"));
-    assert.ok(expected.includes("<strong>bold</strong>"));
+    assert.match(out.body, /<strong[^>]*>bold<\/strong>/);
+    assert.match(out.body, /<code[^>]*>code<\/code>/);
+    assert.match(out.body, /<section style=/);
+    assert.match(expected, /bold/);
   });
 
   it("zhihu strips wikilinks to html", () => {

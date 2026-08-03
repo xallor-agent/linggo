@@ -33,5 +33,7 @@ describe("dual state machines", () => {
     assert.equal(canTransitionPublish("drafted", "published"), true);
     assert.doesNotThrow(() => assertPublishTransition("failed", "pending"));
     assert.doesNotThrow(() => assertPublishTransition("simulated", "pending"));
+    assert.doesNotThrow(() => assertPublishTransition("drafted", "pending"));
+    assert.doesNotThrow(() => assertPublishTransition("published", "pending"));
   });
 });

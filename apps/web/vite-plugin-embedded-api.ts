@@ -32,6 +32,8 @@ export function embeddedApiPlugin(): Plugin {
       await svc.ensureDefaultTenant();
 
       const hono = createLibraryRoutes(svc);
+
+      // Publish / extension bridge (same contract as apps/api — so Vite-only or dual-port both work)
       hono.get("/api/extension/status", (c) => c.json(svc.extensionStatus()));
       hono.post("/api/extension/heartbeat", async (c) => {
         const body = await c.req
@@ -39,6 +41,55 @@ export function embeddedApiPlugin(): Plugin {
           .catch(() => ({}) as { version?: string; platforms?: string[] });
         svc.extensionHeartbeat(body);
         return c.json({ ok: true, ...svc.extensionStatus() });
+      });
+      hono.post("/api/extension/claim", async (c) => {
+        try {
+          const body = await c.req
+            .json<{ limit?: number }>()
+            .catch(() => ({}) as { limit?: number });
+          const jobs = await svc.claimExtensionJobs(body.limit ?? 3);
+          return c.json({ jobs });
+        } catch (err) {
+          return c.json(
+            { error: err instanceof Error ? err.message : "claim failed" },
+            500,
+          );
+        }
+      });
+      hono.post("/api/extension/complete", async (c) => {
+        try {
+          const body = await c.req.json<{
+            jobId: string;
+            outboxId: string;
+            ok: boolean;
+            externalId?: string;
+            draftUrl?: string;
+            published?: boolean;
+            error?: string;
+          }>();
+          await svc.completeExtensionJob(body);
+          return c.json({ ok: true });
+        } catch (err) {
+          return c.json(
+            { error: err instanceof Error ? err.message : "complete failed" },
+            400,
+          );
+        }
+      });
+      hono.get("/api/jobs", async (c) => {
+        const items = await svc.listJobsDetailed();
+        return c.json({ items });
+      });
+      hono.post("/api/jobs/:id/retry", async (c) => {
+        try {
+          await svc.retryPublishJob(c.req.param("id"));
+          return c.json({ ok: true });
+        } catch (err) {
+          return c.json(
+            { error: err instanceof Error ? err.message : "retry failed" },
+            400,
+          );
+        }
       });
       hono.get("/health", (c) =>
         c.json({ ok: true, service: "linggo-web-embedded-api", dbPath }),

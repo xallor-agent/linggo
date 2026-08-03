@@ -18,13 +18,13 @@ const sharedEnv = {
   LINGGO_INGEST_ROOTS: process.env.LINGGO_INGEST_ROOTS ?? root,
 };
 
-function run(label, script) {
+function run(label, script, extraEnv = {}) {
   console.log(`[dev] starting ${label}`);
   const child = spawn("pnpm", ["run", script], {
     cwd: root,
     stdio: "inherit",
     shell: true,
-    env: sharedEnv,
+    env: { ...sharedEnv, ...extraEnv },
   });
   child.on("exit", (code, signal) => {
     console.log(`[dev] ${label} exited code=${code} signal=${signal}`);
@@ -34,7 +34,10 @@ function run(label, script) {
 
 run("api", "dev:api");
 run("worker", "dev:worker");
-run("web", "dev:web");
+// Proxy Web → API :3000 so extension heartbeat / jobs share one process (not Vite embedded).
+run("web", "dev:web", {
+  VITE_PROXY_API: process.env.VITE_PROXY_API ?? "http://127.0.0.1:3000",
+});
 
 console.log(`
 linggo daily stack

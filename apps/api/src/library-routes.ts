@@ -24,6 +24,26 @@ function jsonContent(item: LibraryContent) {
 export function createLibraryRoutes(appSvc: ApplicationService): Hono {
   const app = new Hono();
 
+  app.get("/api/settings", (c) => c.json(appSvc.getSettings()));
+
+  app.put("/api/settings", async (c) => {
+    try {
+      const body = await c.req.json<{ bestEffortDelivery?: "draft" | "publish" }>();
+      const next = appSvc.updateSettings({
+        bestEffortDelivery:
+          body.bestEffortDelivery === "draft" || body.bestEffortDelivery === "publish"
+            ? body.bestEffortDelivery
+            : undefined,
+      });
+      return c.json(next);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : "settings update failed" },
+        400,
+      );
+    }
+  });
+
   app.get("/api/library", async (c) => {
     const snap = await appSvc.getLibrarySnapshot();
     return c.json({
@@ -152,6 +172,38 @@ export function createLibraryRoutes(appSvc: ApplicationService): Hono {
     const item = await appSvc.getLibraryContent(c.req.param("id"));
     if (!item) return c.json({ error: "not found" }, 404);
     return c.json(jsonContent(item));
+  });
+
+  /** Content library → review → enqueue publish jobs (extension / worker claim). */
+  app.post("/api/contents/:id/publish", async (c) => {
+    try {
+      const body = await c.req.json<{
+        platforms?: string[];
+        title?: string;
+        bodyMarkdown?: string;
+      }>();
+      const platforms = Array.isArray(body.platforms)
+        ? body.platforms.filter((p): p is "zhihu" | "wechat_oa" | "stub" =>
+            p === "zhihu" || p === "wechat_oa" || p === "stub",
+          )
+        : [];
+      if (!platforms.length) {
+        return c.json({ error: "platforms required (zhihu / wechat_oa / stub)" }, 400);
+      }
+      const result = await appSvc.publishFromLibrary({
+        contentId: c.req.param("id"),
+        platforms,
+        title: body.title,
+        bodyMarkdown: body.bodyMarkdown,
+        actor: "web",
+      });
+      return c.json(result);
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : "publish failed" },
+        400,
+      );
+    }
   });
 
   app.patch("/api/contents/:id", async (c) => {

@@ -157,7 +157,7 @@ export function ContentPage() {
   const [isDragging, setIsDragging] = useState(false);
   const dragDepthRef = useRef(0);
   const skipRenameBlurRef = useRef(false);
-  const titleClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const renameComposingRef = useRef(false);
 
   const items = useMemo(() => filterContents(state), [state]);
   const visibleIds = useMemo(() => items.map((c) => c.id), [items]);
@@ -395,6 +395,7 @@ export function ContentPage() {
       skipRenameBlurRef.current = false;
       return;
     }
+    if (renameComposingRef.current) return;
     if (!renamingId) return;
     const id = renamingId;
     const value = renameValue;
@@ -403,43 +404,28 @@ export function ContentPage() {
     await renameContent(id, value);
   }
 
-  function handleTitleClick(id: string) {
-    if (titleClickTimerRef.current) clearTimeout(titleClickTimerRef.current);
-    titleClickTimerRef.current = setTimeout(() => {
-      titleClickTimerRef.current = null;
-      openContent(id);
-    }, 250);
-  }
-
-  function handleTitleDoubleClick(id: string, title: string) {
-    if (titleClickTimerRef.current) {
-      clearTimeout(titleClickTimerRef.current);
-      titleClickTimerRef.current = null;
-    }
-    startRename(id, title);
-  }
-
   const showProjectCol = state.projectScope === "all";
 
   return (
     <div className="flex h-full min-h-0">
       {/* Project rail */}
-      <aside className="flex w-56 shrink-0 flex-col border-r border-line bg-surface">
-        <div className="border-b border-line p-3">
+      <aside className="flex w-44 shrink-0 flex-col border-r border-line bg-surface">
+        <div className="border-b border-line p-2">
           <Input
             type="search"
             placeholder="搜索标题…"
             value={state.search}
             onChange={(e) => setSearch(e.target.value)}
+            className="h-8 text-xs"
           />
         </div>
-        <div className="flex items-center justify-between px-3 py-2 text-xs font-medium text-muted">
+        <div className="flex items-center justify-between px-2 py-1.5 text-[0.65rem] font-medium text-muted">
           <span>项目</span>
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={openNewProject} title="新建项目">
-            <Plus className="h-4 w-4" />
+          <Button variant="ghost" size="icon" className="h-6 w-6" onClick={openNewProject} title="新建项目">
+            <Plus className="h-3.5 w-3.5" />
           </Button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 pb-3">
+        <nav className="flex-1 overflow-y-auto px-1.5 pb-2">
           {nav.map((p) => (
             <div
               key={String(p.key)}
@@ -452,7 +438,7 @@ export function ContentPage() {
                 type="button"
                 onClick={() => setProjectScope(p.key as ProjectScope)}
                 className={cn(
-                  "min-w-0 flex-1 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
+                  "min-w-0 flex-1 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
                   state.projectScope === p.key
                     ? "font-medium text-ink"
                     : "text-muted hover:bg-primary-soft hover:text-ink",
@@ -469,11 +455,11 @@ export function ContentPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="mr-0.5 h-7 w-7 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                      className="mr-0.5 h-6 w-6 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
                       onClick={(e) => e.stopPropagation()}
                       title="项目操作"
                     >
-                      <MoreHorizontal className="h-4 w-4" />
+                      <MoreHorizontal className="h-3.5 w-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
@@ -642,9 +628,21 @@ export function ContentPage() {
                               autoFocus
                               value={renameValue}
                               onChange={(e) => setRenameValue(e.target.value)}
-                              onFocus={(e) => e.currentTarget.select()}
+                              onCompositionStart={() => {
+                                renameComposingRef.current = true;
+                              }}
+                              onCompositionEnd={(e) => {
+                                renameComposingRef.current = false;
+                                setRenameValue(e.currentTarget.value);
+                              }}
+                              onFocus={(e) => {
+                                const el = e.currentTarget;
+                                const len = el.value.length;
+                                requestAnimationFrame(() => el.setSelectionRange(len, len));
+                              }}
                               onBlur={() => void finishRename()}
                               onKeyDown={(e) => {
+                                if (e.nativeEvent.isComposing || renameComposingRef.current) return;
                                 if (e.key === "Enter") {
                                   e.preventDefault();
                                   e.currentTarget.blur();
@@ -665,12 +663,8 @@ export function ContentPage() {
                           <button
                             type="button"
                             className="truncate text-left font-medium hover:opacity-70"
-                            title="单击打开，双击重命名"
-                            onClick={() => handleTitleClick(c.id)}
-                            onDoubleClick={(e) => {
-                              e.preventDefault();
-                              handleTitleDoubleClick(c.id, c.title);
-                            }}
+                            title="点击编辑标题；打开请用右侧「编辑」"
+                            onClick={() => startRename(c.id, c.title)}
                           >
                             {c.title}
                           </button>

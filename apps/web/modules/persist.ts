@@ -1,15 +1,28 @@
-import type { ProjectScope, PublishTask } from "./types";
+import type { EditorSurface } from "../src/editor";
+import type { ProjectScope, PublishTask, RightMode, View } from "./types";
 
 /** UI prefs only — library SSOT is the API / SQLite. */
 const UI_KEY = "linggo.web.ui.v1";
 const LEGACY_KEY = "linggo.web.v1";
 const NAME_HINTS_KEY = "linggo.web.name-hints";
 
+const VIEWS: View[] = ["content", "workspace", "publish", "settings"];
+const RIGHTS: RightMode[] = ["off", "platform", "agent", "outline"];
+const SURFACES: EditorSurface[] = ["source", "preview"];
+
 export type PersistedUi = {
   version: 1;
   projectScope: ProjectScope;
   publishTasks: PublishTask[];
   savedAt: string;
+  /** Workbench navigation — restored on refresh. */
+  view?: View;
+  activeContentId?: string | null;
+  right?: RightMode;
+  editorSurface?: EditorSurface;
+  previewPlatform?: string;
+  /** Dual-pane scroll sync between editor and platform preview. Default true. */
+  scrollSync?: boolean;
 };
 
 /** Legacy local library (pre-API). Used once for migration. */
@@ -32,6 +45,20 @@ export type LegacyLibrary = {
   projectScope: ProjectScope;
 };
 
+function asView(v: unknown): View | undefined {
+  return typeof v === "string" && (VIEWS as string[]).includes(v) ? (v as View) : undefined;
+}
+
+function asRight(v: unknown): RightMode | undefined {
+  return typeof v === "string" && (RIGHTS as string[]).includes(v) ? (v as RightMode) : undefined;
+}
+
+function asSurface(v: unknown): EditorSurface | undefined {
+  return typeof v === "string" && (SURFACES as string[]).includes(v)
+    ? (v as EditorSurface)
+    : undefined;
+}
+
 export function loadUiPrefs(): PersistedUi | null {
   try {
     const raw = localStorage.getItem(UI_KEY);
@@ -52,6 +79,18 @@ export function loadUiPrefs(): PersistedUi | null {
       projectScope: typeof data.projectScope === "string" ? data.projectScope : "all",
       publishTasks: Array.isArray(data.publishTasks) ? data.publishTasks : [],
       savedAt: typeof data.savedAt === "string" ? data.savedAt : "",
+      view: asView(data.view),
+      activeContentId:
+        data.activeContentId === null
+          ? null
+          : typeof data.activeContentId === "string"
+            ? data.activeContentId
+            : undefined,
+      right: asRight(data.right),
+      editorSurface: asSurface(data.editorSurface),
+      previewPlatform:
+        typeof data.previewPlatform === "string" ? data.previewPlatform : undefined,
+      scrollSync: typeof data.scrollSync === "boolean" ? data.scrollSync : undefined,
     };
   } catch {
     return null;
@@ -61,6 +100,12 @@ export function loadUiPrefs(): PersistedUi | null {
 export function saveUiPrefs(input: {
   projectScope: ProjectScope;
   publishTasks: PublishTask[];
+  view?: View;
+  activeContentId?: string | null;
+  right?: RightMode;
+  editorSurface?: EditorSurface;
+  previewPlatform?: string;
+  scrollSync?: boolean;
 }): void {
   try {
     const payload: PersistedUi = {
@@ -68,6 +113,12 @@ export function saveUiPrefs(input: {
       projectScope: input.projectScope,
       publishTasks: input.publishTasks,
       savedAt: new Date().toISOString(),
+      view: input.view,
+      activeContentId: input.activeContentId ?? null,
+      right: input.right,
+      editorSurface: input.editorSurface,
+      previewPlatform: input.previewPlatform,
+      scrollSync: input.scrollSync,
     };
     localStorage.setItem(UI_KEY, JSON.stringify(payload));
   } catch {

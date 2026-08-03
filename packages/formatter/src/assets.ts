@@ -49,6 +49,35 @@ function guessContentType(filePath: string): string | undefined {
   return map[ext];
 }
 
+/** Read a local image file into a data URI for extension CDN upload. */
+export async function localFileToDataUri(
+  localPath: string,
+  contentType?: string | null,
+): Promise<string> {
+  const buf = await fs.readFile(localPath);
+  const mime = contentType || guessContentType(localPath) || "application/octet-stream";
+  return `data:${mime};base64,${buf.toString("base64")}`;
+}
+
+/**
+ * Build source_ref → data-URI map so BestEffort HTML never embeds bare filesystem paths.
+ * Extension materialize already uploads data:image/* to platform CDN.
+ */
+export async function assetRowsToDataUriMapping(
+  rows: Array<{ source_ref: string | null; local_path: string; content_type?: string | null }>,
+): Promise<Record<string, string>> {
+  const mapping: Record<string, string> = {};
+  for (const a of rows) {
+    if (!a.source_ref || !a.local_path) continue;
+    try {
+      mapping[a.source_ref] = await localFileToDataUri(a.local_path, a.content_type);
+    } catch (err) {
+      console.warn(`[formatter] skip asset data-uri ${a.local_path}`, err);
+    }
+  }
+  return mapping;
+}
+
 export async function materializeUrlAsset(input: {
   url: string;
   destDir: string;

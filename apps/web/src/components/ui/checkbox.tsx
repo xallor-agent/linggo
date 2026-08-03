@@ -9,13 +9,15 @@ export function Checkbox({
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer h-4 w-4 shrink-0 rounded border border-line-strong bg-surface data-[state=checked]:border-ink data-[state=checked]:bg-ink data-[state=checked]:text-surface",
+        "peer h-4 w-4 shrink-0 rounded-[4px] border border-line-strong bg-surface text-ink",
+        "data-[state=checked]:border-ink data-[state=checked]:bg-primary-soft data-[state=checked]:text-ink",
+        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ink/20",
         className,
       )}
       {...props}
     >
-      <CheckboxPrimitive.Indicator className="flex items-center justify-center text-current">
-        <Check className="h-3 w-3" strokeWidth={3} />
+      <CheckboxPrimitive.Indicator className="flex items-center justify-center text-ink">
+        <Check className="h-3 w-3" strokeWidth={2.5} />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

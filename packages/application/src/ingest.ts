@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { DEFAULT_TENANT_ID, type ContentStatus, type SourceChange } from "@linggo/core";
 import type { AppDb, AssetRow, NoteVersionRow, PublishJobRow, SourceDocRow } from "@linggo/db";
-import { collectNoteAssets } from "@linggo/formatter";
+import { collectNoteAssets } from "@linggo/formatter/assets";
 import type { ApplicationService } from "./application-service.js";
 import { now, sha256Text } from "./util.js";
 

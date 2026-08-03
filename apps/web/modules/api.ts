@@ -171,11 +171,6 @@ export async function apiImportContents(input: {
   };
 }
 
-export async function apiIngestRoots(): Promise<string[]> {
-  const data = await request<{ roots: string[] }>("/api/ingest/roots");
-  return data.roots ?? [];
-}
-
 export type ImportDirResult = ImportContentsResult & { scanned: number };
 
 export async function apiImportDir(input: {
@@ -243,19 +238,6 @@ export async function apiBatchMoveContents(
   });
 }
 
-export async function apiReorderContent(input: {
-  scope: { type: "all" } | { type: "project"; projectId: string };
-  movingId: string;
-  beforeId?: string | null;
-  afterId?: string | null;
-}): Promise<ContentItem> {
-  const item = await request<ApiContent>("/api/contents/reorder", {
-    method: "POST",
-    body: JSON.stringify(input),
-  });
-  return toContent(item);
-}
-
 export async function saveContentRemote(item: ContentItem): Promise<void> {
   await apiUpdateContent(item.id, {
     title: item.title,
@@ -273,6 +255,66 @@ export async function fetchExtensionStatus(): Promise<string> {
   } catch {
     return "API 离线 · 请先启动 pnpm dev:api";
   }
+}
+
+export type BestEffortDelivery = "draft" | "publish";
+
+export type AppSettings = {
+  bestEffortDelivery: BestEffortDelivery;
+};
+
+export async function apiGetSettings(): Promise<AppSettings> {
+  return request("/api/settings");
+}
+
+export async function apiUpdateSettings(
+  patch: Partial<AppSettings>,
+): Promise<AppSettings> {
+  return request("/api/settings", {
+    method: "PUT",
+    body: JSON.stringify(patch),
+  });
+}
+
+export type PublishablePlatform = "zhihu" | "wechat_oa" | "stub";
+
+export async function apiPublishContent(
+  contentId: string,
+  input: {
+    platforms: PublishablePlatform[];
+    title?: string;
+    bodyMarkdown?: string;
+  },
+): Promise<{ jobIds: string[]; noteVersionId: string; sourceDocId: string; enqueued: number }> {
+  return request(`/api/contents/${contentId}/publish`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export type ApiPublishJob = {
+  id: string;
+  platform: string;
+  status: string;
+  error: string | null;
+  attempts: number;
+  created_at: string;
+  updated_at: string;
+  note_version_id: string;
+  tier: string;
+  draftUrl: string | null;
+  externalId: string | null;
+  sourceDocId: string | null;
+  title: string;
+};
+
+export async function apiListJobs(): Promise<ApiPublishJob[]> {
+  const data = await request<{ items: ApiPublishJob[] }>("/api/jobs");
+  return data.items ?? [];
+}
+
+export async function apiRetryJob(jobId: string): Promise<void> {
+  await request<{ ok: boolean }>(`/api/jobs/${jobId}/retry`, { method: "POST" });
 }
 
 /** One-shot: push legacy localStorage library into API when remote is empty. */

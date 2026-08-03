@@ -1,9 +1,9 @@
-import { DEMO_BODY, seedConnectors, seedPlatforms, seedPublishTasks } from "./demo";
+import { seedConnectors, seedPlatforms, seedPublishTasks } from "./demo";
 import { loadUiPrefs } from "./persist";
+import { resolveScrollSyncPref } from "../src/lib/scroll-sync-pref";
 import type {
   AgentMessage,
   ContentItem,
-  ContentLayout,
   ContentStageFilter,
   NoteConnector,
   Project,
@@ -15,7 +15,7 @@ import type {
   RightMode,
   View,
 } from "./types";
-import type { EditorSurface } from "../editor";
+import type { EditorSurface } from "../src/editor";
 
 export type AppState = {
   view: View;
@@ -24,10 +24,13 @@ export type AppState = {
   editorReady: boolean;
   dirty: boolean;
   activeContentId: string | null;
+  /** Platform preview target (zhihu / wechat_oa / …). */
+  previewPlatform: string;
+  /** Sync scroll between editor and platform preview. */
+  scrollSync: boolean;
   search: string;
   projectScope: ProjectScope;
   stageFilter: ContentStageFilter;
-  contentLayout: ContentLayout;
   publishTab: PublishTab;
   sendSelected: Set<PublishPlatformId>;
   projects: Project[];
@@ -45,18 +48,28 @@ export type AppState = {
 
 export function createInitialState(): AppState {
   const prefs = loadUiPrefs();
+  const restoredId = prefs?.activeContentId ?? null;
+  const restoredView = prefs?.view;
+  // Prefer workspace only when we still have a document id to reopen
+  const view: View =
+    restoredView === "workspace" && restoredId
+      ? "workspace"
+      : restoredView && restoredView !== "workspace"
+        ? restoredView
+        : "content";
 
   return {
-    view: "content",
-    right: "off",
-    editorSurface: "preview",
+    view,
+    right: prefs?.right ?? "off",
+    editorSurface: prefs?.editorSurface ?? "preview",
     editorReady: false,
     dirty: false,
-    activeContentId: null,
+    activeContentId: restoredId,
+    previewPlatform: prefs?.previewPlatform ?? "zhihu",
+    scrollSync: resolveScrollSyncPref(prefs?.scrollSync),
     search: "",
     projectScope: prefs?.projectScope ?? "all",
     stageFilter: "all",
-    contentLayout: "list",
     publishTab: "tasks",
     sendSelected: new Set(["zhihu"]),
     projects: [],
@@ -79,5 +92,3 @@ export function createInitialState(): AppState {
 export function activeContent(state: AppState): ContentItem | undefined {
   return state.contents.find((c) => c.id === state.activeContentId);
 }
-
-export { DEMO_BODY };

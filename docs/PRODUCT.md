@@ -45,7 +45,7 @@ Stub / dry-run / local scaffold exist only for CI and local rehearsal.
 |----------|------|---------------|--------|
 | stub | Official (dev) | Always **simulated** (local files) | CI only |
 | WeChat OA | Official | API coded; default **dry-run → simulated**; live path incomplete | **R1**: real `draft/add` + assets |
-| Zhihu | BestEffort | 浏览器扩展 → 专栏草稿 `drafted`；图上传未做 | R2：图床 + 更稳扩展体验 |
+| Zhihu | BestEffort | 浏览器扩展 → 创建草稿后 `PUT .../publish` 直发 `published`；图上传未做 | R2：图床 + 话题失败兜底 |
 | CSDN / Xiaohongshu / … | Unsupported → BestEffort | — | After R1/R2 |
 
 ## Cadence（节流）语义 — Target
@@ -70,7 +70,8 @@ Stub / dry-run / local scaffold exist only for CI and local rehearsal.
 | **drafted** | Uploaded to the platform **draft box** (real) |
 | **published** | Public on platform — **off by default**; explicit confirm |
 
-Default automation end-state for real adapters: **drafted** (not published).
+Default for Linggo-edited BestEffort (知乎): **published** (edit/QA happens in Linggo).  
+Official / high-risk platforms may still stop at **drafted** until confirmed.
 
 ## Responsibility
 

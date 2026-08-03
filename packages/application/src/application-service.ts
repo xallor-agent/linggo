@@ -41,6 +41,8 @@ import {
   previewFormat,
 } from "./queries.js";
 import { review } from "./review.js";
+import { publishFromLibrary } from "./publish-from-library.js";
+import { getAppSettings, updateAppSettings, type AppSettings } from "./settings.js";
 import { saveNoteVersion } from "./save.js";
 import { asPublishStatus, now } from "./util.js";
 import {
@@ -89,17 +91,30 @@ export class ApplicationService {
 
   /** Prefer sync outbox insert inside DB transactions (deduped by jobId). */
   enqueuePublishJobSync(tenantId: string, jobId: string): void {
+    const job = this.db.get<PublishJobRow>("SELECT * FROM publish_jobs WHERE id = ? LIMIT 1", [
+      jobId,
+    ]);
+    let type = "publish_job";
+    if (job) {
+      try {
+        if (getPublisher(job.platform as PlatformId).tier === "best_effort") {
+          type = "publish_job_ext";
+        }
+      } catch {
+        /* keep official lane */
+      }
+    }
     if (this.outbox) {
       this.outbox.enqueueSync({
         tenantId,
-        type: "publish_job",
+        type,
         payload: { jobId },
       });
       return;
     }
     void this.queue.enqueue({
       tenantId,
-      type: "publish_job",
+      type,
       payload: { jobId },
     });
   }
@@ -180,7 +195,7 @@ export class ApplicationService {
     actor?: string;
     platforms?: PlatformId[];
     tenantId?: string;
-  }): Promise<{ jobIds: string[] }> {
+  }): Promise<{ jobIds: string[]; enqueued: number }> {
     return review(this, input);
   }
 
@@ -210,12 +225,21 @@ export class ApplicationService {
     return claimExtensionJobs(this, limit);
   }
 
+  getSettings(): AppSettings {
+    return getAppSettings(this);
+  }
+
+  updateSettings(patch: Partial<AppSettings>): AppSettings {
+    return updateAppSettings(this, patch);
+  }
+
   async completeExtensionJob(input: {
     jobId: string;
     outboxId: string;
     ok: boolean;
     externalId?: string;
     draftUrl?: string;
+    published?: boolean;
     error?: string;
   }): Promise<void> {
     return completeExtensionJob(this, input);
@@ -236,6 +260,17 @@ export class ApplicationService {
     tenantId?: string;
   }): Promise<{ noteVersionId: string; reused: boolean }> {
     return saveNoteVersion(this, input);
+  }
+
+  async publishFromLibrary(input: {
+    contentId: string;
+    platforms: PlatformId[];
+    title?: string;
+    bodyMarkdown?: string;
+    actor?: string;
+    tenantId?: string;
+  }) {
+    return publishFromLibrary(this, input);
   }
 
   async getSourceDoc(id: string) {

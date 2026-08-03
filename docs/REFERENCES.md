@@ -23,13 +23,18 @@ Record each rewrite:
 |------|-------------|-------------|----------|-------------|
 | 2026-07-12 | ai-auto-publisher (job/status concepts) | packages/application + packages/queue | rewrite | ideas only |
 | 2026-07-12 | wechatsync (behavior) | packages/publisher ZhihuRunnerPublisher | clean-room stub | no GPL source copied |
-| 2026-07-12 | wechatsync (zhihu draft API order + extension session model) | apps/extension + packages/publisher/src/zhihu.ts | clean-room rewrite | no GPL source; Node cookie path removed |
+| 2026-08-03 | wechatsync weixin (inline CSS, strip external links, latex→codecogs, section wrap) | packages/formatter/src/platforms/wechat | clean-room rewrite | no GPL source; no juice dep |
+| 2026-08-03 | wechatsync csdn (markdown outputFormat for md editor) | packages/formatter/src/platforms/csdn | clean-room rewrite | preview HTML derived from prepared markdown |
+| 2026-08-03 | wechatsync zhihu (style strip / empty blocks / compactHtml **intent**) | packages/formatter zhihu-html | **partial / incorrect first pass** | First pass used string chunk-split “compact” and claimed alignment; **not** TreeWalker-equivalent. Corrected 2026-08-03 evening: linkedom DOM TreeWalker + empty-block rules in `shared/dom-preprocess.ts`. Mermaid `alt/data-caption="mermaid"` was a product bug (fence lang ≠ caption); fixed to empty. |
+| 2026-08-03 | wechatsync content-processor compactHtml / removeEmptyLines / removeEmptyDivs | packages/formatter/src/shared/dom-preprocess.ts | clean-room rewrite (DOM via linkedom) | Same control flow as extension TreeWalker; GPL source not vendored |
 
 ## Rules
 
 1. Shallow clone + checkout pinned commit (`powershell -ExecutionPolicy Bypass -File ./scripts/clone-references.ps1`).
 2. CI and Docker never `COPY references/`.
 3. Deleting `references/` must not break `pnpm build` or M0 stub E2E.
+4. **Honest copy log**: do not mark a rewrite as aligned until behavior matches the reference control flow (e.g. DOM TreeWalker ≠ string chunk-split). Prefer community approach over invented shortcuts; record partial/incorrect passes explicitly.
+5. Clean-room means MIT-safe reimplementation of **rules**, not “ignore the reference and invent a different algorithm.”
 
 ## Upgrade Policy
 

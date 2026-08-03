@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { PlatformId } from "@linggo/core";
 import type { NoteVersionRow, PlatformPostRow, PublishJobRow } from "@linggo/db";
-import { getFormatter, rewriteMarkdownImages } from "@linggo/formatter";
+import { formatZhihuAsync, getFormatter } from "@linggo/formatter";
+import { rewriteMarkdownImages, assetRowsToDataUriMapping } from "@linggo/formatter/assets";
 import { getPublisher } from "@linggo/publisher";
 import type { ApplicationService } from "./application-service.js";
 import { listAssetsForVersion } from "./ingest.js";
+import { getAppSettings, type BestEffortDelivery } from "./settings.js";
 import { asPublishStatus, now } from "./util.js";
 
 export type ExtensionClaimedJob = {
@@ -13,6 +15,8 @@ export type ExtensionClaimedJob = {
   platform: PlatformId;
   title: string;
   contentHtml: string;
+  /** draft = 只写编辑区/草稿；publish = 直接上线 */
+  deliveryMode: BestEffortDelivery;
 };
 
 /** In-process heartbeat — single local API process. */
@@ -46,12 +50,59 @@ export function getExtensionStatus(staleMs = 20_000): {
  * Claim BestEffort outbox jobs for the browser extension.
  * Node Worker must never process these platforms.
  */
+/** Move legacy BestEffort outbox rows onto the extension lane and unblock deferred available_at. */
+function prepareExtensionOutbox(svc: ApplicationService): void {
+  const rows = svc.db.all<{ id: string; payload_json: string; type: string }>(
+    `SELECT id, payload_json, type FROM outbox WHERE processed_at IS NULL`,
+  );
+  const ts = now();
+  for (const row of rows) {
+    let jobId = "";
+    try {
+      jobId = String((JSON.parse(row.payload_json) as { jobId?: string }).jobId ?? "");
+    } catch {
+      continue;
+    }
+    if (!jobId) continue;
+    const job = svc.db.get<PublishJobRow>("SELECT * FROM publish_jobs WHERE id = ? LIMIT 1", [
+      jobId,
+    ]);
+    if (!job) continue;
+    let tier = "";
+    try {
+      tier = getPublisher(job.platform as PlatformId).tier;
+    } catch {
+      continue;
+    }
+    if (tier !== "best_effort") continue;
+    if (row.type !== "publish_job_ext") {
+      svc.db.run(
+        `UPDATE outbox
+         SET type = 'publish_job_ext', lease_owner = NULL, lease_expires_at = NULL, available_at = ?
+         WHERE id = ?`,
+        [ts, row.id],
+      );
+    } else {
+      // Unstick rows deferred by the old Worker race.
+      svc.db.run(
+        `UPDATE outbox
+         SET lease_owner = NULL, lease_expires_at = NULL, available_at = ?
+         WHERE id = ? AND available_at > ?`,
+        [ts, row.id, ts],
+      );
+    }
+  }
+}
+
 export async function claimExtensionJobs(
   svc: ApplicationService,
   limit = 3,
 ): Promise<ExtensionClaimedJob[]> {
   recordExtensionHeartbeat();
-  const reserved = await svc.queue.reserve(limit, `extension:${randomUUID()}`);
+  prepareExtensionOutbox(svc);
+  const reserved = await svc.queue.reserve(limit, `extension:${randomUUID()}`, {
+    types: ["publish_job_ext"],
+  });
   const claimed: ExtensionClaimedJob[] = [];
 
   for (const qj of reserved) {
@@ -89,7 +140,7 @@ export async function claimExtensionJobs(
     }
 
     try {
-      const prepared = prepareBestEffortPayload(svc, job);
+      const prepared = await prepareBestEffortPayload(svc, job);
       if (st === "pending" || st === "failed" || st === "simulated") {
         if (st === "failed" || st === "simulated") {
           svc.transitionPublishSync(jobId, "pending");
@@ -106,12 +157,14 @@ export async function claimExtensionJobs(
         throw new Error(`cannot claim job in status ${st}`);
       }
 
+      const deliveryMode = getAppSettings(svc).bestEffortDelivery;
       claimed.push({
         outboxId: qj.id,
         jobId,
         platform: job.platform as PlatformId,
         title: prepared.title,
         contentHtml: prepared.contentHtml,
+        deliveryMode,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -135,10 +188,10 @@ export async function claimExtensionJobs(
   return claimed;
 }
 
-function prepareBestEffortPayload(
+async function prepareBestEffortPayload(
   svc: ApplicationService,
   job: PublishJobRow,
-): { title: string; contentHtml: string } {
+): Promise<{ title: string; contentHtml: string }> {
   const version = svc.db.get<NoteVersionRow>("SELECT * FROM note_versions WHERE id = ? LIMIT 1", [
     job.note_version_id,
   ]);
@@ -146,18 +199,16 @@ function prepareBestEffortPayload(
 
   const platform = job.platform as PlatformId;
   const assetRows = listAssetsForVersion(svc.db, version.id);
-  const mapping: Record<string, string> = {};
-  for (const a of assetRows) {
-    if (a.source_ref) mapping[a.source_ref] = a.local_path;
-  }
+  // Prefer data URIs (not bare local_path) so the extension can upload to Zhihu CDN.
+  const mapping = await assetRowsToDataUriMapping(assetRows);
   const bodyMarkdown = Object.keys(mapping).length
     ? rewriteMarkdownImages(version.body_markdown, mapping)
     : version.body_markdown;
 
-  const payload = getFormatter(platform).format({
-    title: version.title,
-    bodyMarkdown,
-  });
+  const payload =
+    platform === "zhihu"
+      ? await formatZhihuAsync({ title: version.title, bodyMarkdown })
+      : getFormatter(platform).format({ title: version.title, bodyMarkdown });
   const contentHtml =
     payload.contentType === "html"
       ? payload.body
@@ -174,6 +225,8 @@ export async function completeExtensionJob(
     ok: boolean;
     externalId?: string;
     draftUrl?: string;
+    /** true = went live on platform; false/omit = draft box only */
+    published?: boolean;
     error?: string;
   },
 ): Promise<void> {
@@ -210,6 +263,7 @@ export async function completeExtensionJob(
 
   const externalId = input.externalId?.trim();
   if (!externalId) throw new Error("externalId required on success");
+  const outcome = input.published ? "published" : "drafted";
 
   const existing = svc.db.get<PlatformPostRow>(
     "SELECT * FROM platform_posts WHERE publish_job_id = ? LIMIT 1",
@@ -231,13 +285,18 @@ export async function completeExtensionJob(
           job.platform,
           externalId,
           input.draftUrl ?? null,
-          "drafted",
+          outcome,
           now(),
         ],
       );
     } catch {
       /* race */
     }
+  } else {
+    svc.db.run(
+      "UPDATE platform_posts SET external_id = ?, draft_url = ?, status = ? WHERE publish_job_id = ?",
+      [externalId, input.draftUrl ?? existing.draft_url, outcome, input.jobId],
+    );
   }
 
   const after = asPublishStatus(job.status);
@@ -248,25 +307,56 @@ export async function completeExtensionJob(
     } else if (after === "rendering") {
       svc.transitionPublishSync(input.jobId, "submitting");
     }
-    svc.transitionPublishSync(input.jobId, "drafted");
+    svc.transitionPublishSync(input.jobId, outcome);
+  } else if (after === "drafted" && outcome === "published") {
+    svc.transitionPublishSync(input.jobId, "published");
   } else if (after !== "drafted" && after !== "published") {
-    svc.transitionPublishSync(input.jobId, "drafted");
+    svc.transitionPublishSync(input.jobId, outcome);
   }
   svc.db.run("UPDATE publish_jobs SET error = NULL, updated_at = ? WHERE id = ?", [
     now(),
     input.jobId,
   ]);
   await svc.queue.ack(input.outboxId);
-  await svc.domainEvents.emit({
-    type: "DraftCreated",
-    at: now(),
-    payload: {
-      jobId: input.jobId,
-      platform: job.platform,
-      externalId,
-      draftUrl: input.draftUrl,
-      simulated: false,
-      via: "extension",
-    },
-  });
+
+  if (outcome === "published") {
+    const version = svc.db.get<NoteVersionRow>(
+      "SELECT * FROM note_versions WHERE id = ? LIMIT 1",
+      [job.note_version_id],
+    );
+    if (version?.source_doc_id) {
+      try {
+        await svc.setLibraryContentStage({
+          contentId: version.source_doc_id,
+          stage: "published",
+        });
+      } catch {
+        /* library stage is best-effort */
+      }
+    }
+    await svc.domainEvents.emit({
+      type: "Published",
+      at: now(),
+      payload: {
+        jobId: input.jobId,
+        platform: job.platform,
+        externalId,
+        url: input.draftUrl,
+        via: "extension",
+      },
+    });
+  } else {
+    await svc.domainEvents.emit({
+      type: "DraftCreated",
+      at: now(),
+      payload: {
+        jobId: input.jobId,
+        platform: job.platform,
+        externalId,
+        draftUrl: input.draftUrl,
+        simulated: false,
+        via: "extension",
+      },
+    });
+  }
 }

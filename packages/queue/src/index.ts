@@ -16,7 +16,11 @@ export interface JobQueue {
     availableAt?: string;
   }): Promise<string | null>;
   /** Atomically claim up to `limit` ready jobs (reclaims expired leases). */
-  reserve(limit: number, owner?: string): Promise<QueueJob[]>;
+  reserve(
+    limit: number,
+    owner?: string,
+    opts?: { types?: string[] },
+  ): Promise<QueueJob[]>;
   ack(id: string): Promise<void>;
   fail(id: string, error: string, opts?: { permanent?: boolean; backoffMs?: number }): Promise<void>;
   release(id: string, opts?: { deferMs?: number }): Promise<void>;
@@ -92,7 +96,11 @@ export class OutboxQueue implements JobQueue {
     return this.enqueueSync(input);
   }
 
-  async reserve(limit: number, owner = randomUUID()): Promise<QueueJob[]> {
+  async reserve(
+    limit: number,
+    owner = randomUUID(),
+    opts?: { types?: string[] },
+  ): Promise<QueueJob[]> {
     return this.db.transaction(() => {
       const ts = now();
       // Reclaim expired leases
@@ -106,14 +114,20 @@ export class OutboxQueue implements JobQueue {
         [ts],
       );
 
+      const types = opts?.types?.filter(Boolean) ?? [];
+      const typeClause =
+        types.length > 0
+          ? `AND type IN (${types.map(() => "?").join(",")})`
+          : "";
       const candidates = this.db.all<OutboxRow>(
         `SELECT * FROM outbox
          WHERE processed_at IS NULL
            AND lease_owner IS NULL
            AND available_at <= ?
+           ${typeClause}
          ORDER BY created_at ASC
          LIMIT ?`,
-        [ts, limit],
+        types.length > 0 ? [ts, ...types, limit] : [ts, limit],
       );
       const claimed: QueueJob[] = [];
       const expires = plusMs(this.leaseMs);

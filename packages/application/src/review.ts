@@ -20,7 +20,7 @@ export async function review(
     platforms?: PlatformId[];
     tenantId?: string;
   },
-): Promise<{ jobIds: string[] }> {
+): Promise<{ jobIds: string[]; enqueued: number }> {
   const tenantId = input.tenantId ?? DEFAULT_TENANT_ID;
   const ts = now();
   const db = svc.db;
@@ -89,6 +89,7 @@ export async function review(
       return {
         kind: "reject" as const,
         jobIds: [] as string[],
+        enqueued: 0,
         enqueuePayloads: [] as Array<{ jobId: string; platform: PlatformId }>,
       };
     }
@@ -112,24 +113,29 @@ export async function review(
       );
       if (existing) {
         const st = asPublishStatus(existing.status);
-        if (st === "failed" || st === "simulated") {
-          svc.transitionPublishSync(existing.id, "pending");
-          db.run(
-            "UPDATE publish_jobs SET error = NULL, attempts = 0, updated_at = ? WHERE id = ?",
-            [ts, existing.id],
-          );
-          svc.enqueuePublishJobSync(tenantId, existing.id);
-          enqueuePayloads.push({ jobId: existing.id, platform });
-        } else if (st === "pending") {
+        // Re-send: even drafted/published must go back to pending + outbox,
+        // otherwise UI toasts "已入队" while extension never claims again.
+        if (
+          st === "failed" ||
+          st === "simulated" ||
+          st === "pending" ||
+          st === "drafted" ||
+          st === "published"
+        ) {
+          if (st === "failed" || st === "simulated" || st === "drafted" || st === "published") {
+            svc.transitionPublishSync(existing.id, "pending");
+            db.run(
+              "UPDATE publish_jobs SET error = NULL, attempts = 0, updated_at = ? WHERE id = ?",
+              [ts, existing.id],
+            );
+          }
           svc.enqueuePublishJobSync(tenantId, existing.id);
           enqueuePayloads.push({ jobId: existing.id, platform });
         }
         jobIds.push(existing.id);
         continue;
       }
-      if (isRetryOnly) {
-        continue;
-      }
+      // New platform for an already-approved doc: still create the job.
       const jobId = randomUUID();
       db.run(
         `INSERT INTO publish_jobs
@@ -145,6 +151,7 @@ export async function review(
     return {
       kind: "approve" as const,
       jobIds,
+      enqueued: enqueuePayloads.length,
       enqueuePayloads,
       skipApprovedEvent: isRetryOnly,
     };
@@ -159,7 +166,7 @@ export async function review(
         noteVersionId: input.noteVersionId,
       },
     });
-    return { jobIds: [] };
+    return { jobIds: [], enqueued: 0 };
   }
 
   if (!outcome.skipApprovedEvent) {
@@ -181,5 +188,5 @@ export async function review(
     });
   }
 
-  return { jobIds: outcome.jobIds };
+  return { jobIds: outcome.jobIds, enqueued: outcome.enqueued };
 }

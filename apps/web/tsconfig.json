@@ -20,5 +20,5 @@
       "@/*": ["./src/*"]
     }
   },
-  "include": ["src", "modules", "editor.ts", "vite.config.ts", "vite-plugin-embedded-api.ts"]
+  "include": ["src", "modules", "vite.config.ts", "vite-plugin-embedded-api.ts"]
 }

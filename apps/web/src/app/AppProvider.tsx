@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import type { EditorSurface } from "../../editor";
+import type { EditorSurface } from "@/editor/EditorAdapter";
 import {
   apiBatchDeleteContents,
   apiBatchMoveContents,
@@ -17,8 +17,8 @@ import {
   apiDeleteContent,
   apiDeleteProject,
   apiImportContents,
+  apiPublishContent,
   apiRenameProject,
-  apiReorderContent,
   apiUpdateContent,
   fetchLibrary,
   migrateLocalLibraryIfEmpty,
@@ -54,13 +54,13 @@ import type {
   RightMode,
   View,
 } from "../../modules/types";
-import { nowLocal, uid } from "../../modules/util";
+import { nowLocal } from "../../modules/util";
 import { toast } from "./toast";
 
 const SEND_PLATFORMS: Array<{ id: PublishPlatformId; name: string; hint: string }> = [
   { id: "wechat_oa", name: "微信公众号", hint: "官方" },
   { id: "zhihu", name: "知乎", hint: "BestEffort" },
-  { id: "csdn", name: "CSDN", hint: "规划中" },
+  { id: "csdn", name: "CSDN", hint: "预览" },
   { id: "toutiao", name: "头条", hint: "规划中" },
   { id: "juejin", name: "掘金", hint: "规划中" },
   { id: "jianshu", name: "简书", hint: "规划中" },
@@ -74,13 +74,14 @@ type UpdatePatch = Partial<
     | "view"
     | "right"
     | "editorSurface"
+    | "previewPlatform"
+    | "scrollSync"
     | "editorReady"
     | "dirty"
     | "activeContentId"
     | "search"
     | "projectScope"
     | "stageFilter"
-    | "contentLayout"
     | "publishTab"
     | "apiOnline"
     | "selectionAnchorId"
@@ -100,6 +101,8 @@ export type AppContextValue = {
   setView: (view: View) => void;
   setRight: (right: RightMode) => void;
   setEditorSurface: (surface: EditorSurface) => void;
+  setPreviewPlatform: (platform: string) => void;
+  setScrollSync: (on: boolean) => void;
   setEditorReady: (ready: boolean) => void;
   setSearch: (search: string) => void;
   setProjectScope: (scope: ProjectScope) => void;
@@ -126,11 +129,6 @@ export type AppContextValue = {
   batchMove: (ids: string[], projectId: string) => Promise<boolean>;
   setContentStage: (id: string, stage: LibraryStageAction) => Promise<boolean>;
   renameContent: (id: string, title: string) => Promise<boolean>;
-  reorderContent: (
-    movingId: string,
-    beforeId: string | null,
-    afterId: string | null,
-  ) => Promise<boolean>;
   markDirty: () => void;
   markSaved: () => void;
   flushActiveFromEditor: (title: string, bodyMarkdown: string) => void;
@@ -175,7 +173,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const persistUi = useCallback(() => {
     const s = stateRef.current;
-    saveUiPrefs({ projectScope: s.projectScope, publishTasks: s.publishTasks });
+    saveUiPrefs({
+      projectScope: s.projectScope,
+      publishTasks: s.publishTasks,
+      view: s.view,
+      activeContentId: s.activeContentId,
+      right: s.right,
+      editorSurface: s.editorSurface,
+      previewPlatform: s.previewPlatform,
+      scrollSync: s.scrollSync,
+    });
   }, []);
 
   const markDirty = useCallback(() => {
@@ -218,9 +225,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         let activeContentId = prev.activeContentId;
         let dirty = prev.dirty;
+        let view = prev.view;
+        let right = prev.right;
         if (activeContentId && !snap.contents.some((c) => c.id === activeContentId)) {
           activeContentId = null;
           dirty = false;
+          if (view === "workspace") {
+            view = "content";
+            right = "off";
+          }
         }
         return {
           ...prev,
@@ -230,6 +243,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           projectScope,
           activeContentId,
           dirty,
+          view,
+          right,
         };
       });
       persistUi();
@@ -237,17 +252,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [persistUi, setState],
   );
 
-  const setView = useCallback((view: View) => {
-    patch({ view });
-  }, [patch]);
+  const setView = useCallback(
+    (view: View) => {
+      patch({ view });
+      // persist after state commit
+      queueMicrotask(() => persistUi());
+    },
+    [patch, persistUi],
+  );
 
-  const setRight = useCallback((right: RightMode) => {
-    patch({ right });
-  }, [patch]);
+  const setRight = useCallback(
+    (right: RightMode) => {
+      patch({ right });
+      queueMicrotask(() => persistUi());
+    },
+    [patch, persistUi],
+  );
 
-  const setEditorSurface = useCallback((editorSurface: EditorSurface) => {
-    patch({ editorSurface });
-  }, [patch]);
+  const setEditorSurface = useCallback(
+    (editorSurface: EditorSurface) => {
+      patch({ editorSurface });
+      queueMicrotask(() => persistUi());
+    },
+    [patch, persistUi],
+  );
+
+  const setPreviewPlatform = useCallback(
+    (previewPlatform: string) => {
+      patch({ previewPlatform });
+      queueMicrotask(() => persistUi());
+    },
+    [patch, persistUi],
+  );
+
+  const setScrollSync = useCallback(
+    (scrollSync: boolean) => {
+      patch({ scrollSync });
+      queueMicrotask(() => persistUi());
+    },
+    [patch, persistUi],
+  );
 
   const setEditorReady = useCallback((editorReady: boolean) => {
     patch({ editorReady });
@@ -348,13 +392,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...prev,
         activeContentId: id,
         view: "workspace",
-        right: "off",
+        // Keep platform/agent panel if already open; only default to off when closed
+        right: prev.right === "off" ? "off" : prev.right,
         dirty: false,
-        editorSurface: "preview",
+        editorSurface: prev.editorSurface || "preview",
       }));
       markSaved();
+      queueMicrotask(() => persistUi());
     },
-    [markSaved, setState],
+    [markSaved, persistUi, setState],
   );
 
   const createProject = useCallback(
@@ -603,21 +649,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [reloadLibrary, withApi],
   );
 
-  const reorderContent = useCallback(
-    async (movingId: string, beforeId: string | null, afterId: string | null) => {
-      const ok = await withApi(async () => {
-        const scope =
-          stateRef.current.projectScope === "all"
-            ? ({ type: "all" } as const)
-            : ({ type: "project", projectId: stateRef.current.projectScope } as const);
-        await apiReorderContent({ scope, movingId, beforeId, afterId });
-        await reloadLibrary({ keepScope: true });
-      });
-      return ok !== undefined;
-    },
-    [reloadLibrary, withApi],
-  );
-
   const flushActiveFromEditor = useCallback(
     (title: string, bodyMarkdown: string) => {
       const id = stateRef.current.activeContentId;
@@ -633,53 +664,76 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const sendToPlatforms = useCallback(
     (contentIds: string[], platformIds: PublishPlatformId[]) => {
-      if (!platformIds.length) {
-        toast("请至少选择一个平台");
-        return;
-      }
-      const items = contentIds
-        .map((id) => stateRef.current.contents.find((c) => c.id === id))
-        .filter((c): c is ContentItem => Boolean(c));
-      if (!items.length) {
-        toast("所选内容不存在");
-        return;
-      }
-      setState((prev) => {
-        const publishTasks = [...prev.publishTasks];
-        const contents = prev.contents.map((c) => {
-          const hit = items.find((i) => i.id === c.id);
-          if (!hit) return c;
-          return {
-            ...c,
-            targets: [...new Set([...c.targets, ...platformIds])],
-            stage: "ready" as const,
-            status: "approved",
-          };
-        });
-        for (const item of items) {
-          publishTasks.unshift({
-            id: uid(),
-            contentId: item.id,
-            title: item.title,
-            createdAt: nowLocal(),
-            lines: platformIds.map((pid) => {
-              const meta = SEND_PLATFORMS.find((p) => p.id === pid);
-              return {
-                id: uid(),
-                platformId: pid,
-                platformName: meta?.name ?? pid,
-                status: "sending" as const,
-                updatedAt: nowLocal(),
-              };
-            }),
-          });
+      void (async () => {
+        if (!platformIds.length) {
+          toast("请至少选择一个平台");
+          return;
         }
-        return { ...prev, publishTasks, contents, publishTab: "tasks", view: "publish" };
-      });
-      persistUi();
-      toast(`已加入发布队列：${items.length} 篇 × ${platformIds.length} 个平台`);
+        const supported = platformIds.filter(
+          (p): p is "zhihu" | "wechat_oa" | "stub" =>
+            p === "zhihu" || p === "wechat_oa" || p === "stub",
+        );
+        const skipped = platformIds.filter((p) => !supported.includes(p as "zhihu"));
+        if (!supported.length) {
+          toast("所选平台尚未接入投递（可先预览；投递请选知乎/微信）");
+          return;
+        }
+        if (skipped.length) {
+          toast(`已跳过未接入平台：${skipped.join(", ")}`);
+        }
+
+        const items = contentIds
+          .map((id) => stateRef.current.contents.find((c) => c.id === id))
+          .filter((c): c is ContentItem => Boolean(c));
+        if (!items.length) {
+          toast("所选内容不存在");
+          return;
+        }
+
+        let okCount = 0;
+        let jobCount = 0;
+        let enqueuedCount = 0;
+        for (const item of items) {
+          const result = await withApi(
+            () =>
+              apiPublishContent(item.id, {
+                platforms: supported,
+                title: item.title,
+                bodyMarkdown: item.bodyMarkdown,
+              }),
+          );
+          if (!result) continue;
+          okCount += 1;
+          jobCount += result.jobIds.length;
+          enqueuedCount += result.enqueued ?? result.jobIds.length;
+        }
+
+        if (!okCount) return;
+
+        await reloadLibrary({ keepScope: true });
+        setState((prev) => ({
+          ...prev,
+          publishTab: "tasks",
+          view: "publish",
+        }));
+        persistUi();
+
+        if (supported.includes("zhihu")) {
+          if (enqueuedCount === 0) {
+            toast(
+              "请求已受理，但没有新的待认领任务（可能服务端未热更新）。请重启 pnpm dev 后，在发布中心点「重新推送」。",
+            );
+          } else {
+            toast(
+              `已入队 ${enqueuedCount} 个任务。请确认扩展在线；状态变为 pending 后扩展会认领写入知乎（不是点发送就立刻出现在知乎）。`,
+            );
+          }
+        } else {
+          toast(`已入队 ${okCount} 篇（${jobCount} 个任务）`);
+        }
+      })();
     },
-    [persistUi, setState],
+    [persistUi, reloadLibrary, setState, withApi],
   );
 
   const pushAgentMessage = useCallback((msg: AgentMessage) => {
@@ -725,6 +779,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setView,
       setRight,
       setEditorSurface,
+      setPreviewPlatform,
+      setScrollSync,
       setEditorReady,
       setSearch,
       setProjectScope,
@@ -748,7 +804,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       batchMove,
       setContentStage,
       renameContent,
-      reorderContent,
       markDirty,
       markSaved,
       flushActiveFromEditor,
@@ -762,6 +817,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setView,
       setRight,
       setEditorSurface,
+      setPreviewPlatform,
+      setScrollSync,
       setEditorReady,
       setSearch,
       setProjectScope,
@@ -785,7 +842,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       batchMove,
       setContentStage,
       renameContent,
-      reorderContent,
       markDirty,
       markSaved,
       flushActiveFromEditor,

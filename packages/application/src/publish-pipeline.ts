@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { PlatformId, PublishJobStatus, SupportTier } from "@linggo/core";
 import type { NoteVersionRow, PlatformPostRow, PublishJobRow } from "@linggo/db";
-import { getFormatter, rewriteMarkdownImages } from "@linggo/formatter";
+import { formatZhihuAsync, getFormatter } from "@linggo/formatter";
+import { rewriteMarkdownImages } from "@linggo/formatter/assets";
 import { PLATFORM_IDS, getPublisher } from "@linggo/publisher";
 import type { ApplicationService } from "./application-service.js";
 import { listAssetsForVersion } from "./ingest.js";
@@ -12,7 +13,8 @@ export async function processQueue(
   limit = 10,
   opts?: { tiers?: SupportTier[] },
 ): Promise<number> {
-  const jobs = await svc.queue.reserve(limit);
+  // Official lane only — BestEffort uses outbox type publish_job_ext (extension).
+  const jobs = await svc.queue.reserve(limit, undefined, { types: ["publish_job"] });
   let n = 0;
   for (const qj of jobs) {
     const jobId = String(qj.payload.jobId ?? "");
@@ -35,8 +37,13 @@ export async function processQueue(
       }
       const publisher = getPublisher(job.platform as PlatformId);
       if (publisher.tier === "best_effort") {
-        // BestEffort is claimed by the browser extension — never submit from Node.
-        await svc.queue.release(qj.id, { deferMs: 5_000 });
+        // Legacy rows may still be type=publish_job — park for extension lane.
+        svc.db.run(
+          `UPDATE outbox
+           SET type = 'publish_job_ext', lease_owner = NULL, lease_expires_at = NULL, available_at = ?
+           WHERE id = ? AND processed_at IS NULL`,
+          [now(), qj.id],
+        );
         continue;
       }
       if (opts?.tiers && !opts.tiers.includes(publisher.tier)) {
@@ -125,7 +132,6 @@ export async function processPublishJob(svc: ApplicationService, jobId: string):
   if (!version) throw new Error(`note version not found: ${job.note_version_id}`);
 
   const platform = job.platform as PlatformId;
-  const formatter = getFormatter(platform);
   const publisher = getPublisher(platform);
 
   if (fromStatus === "pending") {
@@ -156,10 +162,10 @@ export async function processPublishJob(svc: ApplicationService, jobId: string):
     ? rewriteMarkdownImages(version.body_markdown, mapping)
     : version.body_markdown;
 
-  const payload = formatter.format({
-    title: version.title,
-    bodyMarkdown,
-  });
+  const payload =
+    platform === "zhihu"
+      ? await formatZhihuAsync({ title: version.title, bodyMarkdown })
+      : getFormatter(platform).format({ title: version.title, bodyMarkdown });
 
   payload.assets = assetRows.map((a) => ({
     id: a.id,
@@ -244,10 +250,13 @@ export async function retryPublishJob(svc: ApplicationService, jobId: string): P
   const job = svc.db.get<PublishJobRow>("SELECT * FROM publish_jobs WHERE id = ? LIMIT 1", [jobId]);
   if (!job) throw new Error(`job not found: ${jobId}`);
   const st = asPublishStatus(job.status);
-  if (st === "drafted" || st === "published") {
-    throw new Error(`job already ${st}`);
-  }
-  if (st === "failed" || st === "simulated") {
+  // drafted/published: allow explicit re-push (same as review re-send).
+  if (
+    st === "failed" ||
+    st === "simulated" ||
+    st === "drafted" ||
+    st === "published"
+  ) {
     svc.transitionPublishSync(jobId, "pending");
   } else if (st !== "pending") {
     throw new Error(`cannot retry job in status ${st}; wait or mark failed first`);
