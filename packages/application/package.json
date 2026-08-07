@@ -12,7 +12,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').copyFileSync('src/best-effort-platform-features.json','dist/best-effort-platform-features.json')\"",
     "test": "node --import tsx --test src/**/*.test.ts"
   },
   "dependencies": {

@@ -21,7 +21,7 @@ import {
   formatCnblogsWriteError,
   pickRawCnblogsXsrf,
 } from "./index.js";
-import { CNBLOGS_DNR_IDS } from "../shared/header-rules.js";
+import { CNBLOGS_DNR_IDS } from "../shared/transport.js";
 import { authResultToUiState } from "../shared/auth-ui.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

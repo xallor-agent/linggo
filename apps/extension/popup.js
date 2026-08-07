@@ -144,14 +144,22 @@ function renderPlatforms(states) {
     status.className = "platform-status";
     if (state.kind === "ok") {
       status.classList.add("ok");
+      const caps = Array.isArray(p.capabilities) ? p.capabilities : [];
+      const features = p.features || {};
       const detectOnly =
-        Array.isArray(p.capabilities) &&
-        p.capabilities.includes("detect") &&
-        !p.capabilities.includes("draft") &&
-        !p.capabilities.includes("publish");
-      status.textContent = detectOnly
-        ? `${state.detail || "可用"} · 仅登录检测`
-        : state.detail || "可用";
+        caps.includes("detect") && !caps.includes("draft") && !caps.includes("publish");
+      const draftOnly =
+        (features.draft === true || caps.includes("draft")) &&
+        features.publish !== true &&
+        !caps.includes("publish");
+      const base = state.detail || "可用";
+      if (detectOnly) {
+        status.textContent = `${base} · 仅登录检测`;
+      } else if (draftOnly) {
+        status.textContent = `${base} · 仅草稿`;
+      } else {
+        status.textContent = base;
+      }
     } else if (state.kind === "need_login") {
       status.classList.add("warn");
       status.textContent = "需登录";

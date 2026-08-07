@@ -77,6 +77,50 @@ test("HTTP library: project + content CRUD", async () => {
   assert.equal(projects.items.length, 0);
 });
 
+test("HTTP library: project platform-targets upsert + clear", async () => {
+  const { svc, app } = tempApp();
+  await svc.ensureDefaultTenant();
+  const project = await svc.createProject({ name: "落点" });
+
+  const put = await app.request(`/api/projects/${project.id}/platform-targets`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      platform: "jianshu",
+      containerKind: "notebook",
+      remoteId: "nb-7",
+      remoteName: "文集七",
+    }),
+  });
+  assert.equal(put.status, 200);
+  const putBody = await json<{ item: { remoteId: string; remoteName: string | null } }>(put);
+  assert.equal(putBody.item.remoteId, "nb-7");
+  assert.equal(putBody.item.remoteName, "文集七");
+
+  const list = await app.request(`/api/projects/${project.id}/platform-targets`);
+  assert.equal(list.status, 200);
+  const listed = await json<{ items: { remoteId: string }[] }>(list);
+  assert.equal(listed.items.length, 1);
+  assert.equal(listed.items[0]?.remoteId, "nb-7");
+
+  const clear = await app.request(`/api/projects/${project.id}/platform-targets`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      platform: "jianshu",
+      containerKind: "notebook",
+      remoteId: "",
+    }),
+  });
+  assert.equal(clear.status, 200);
+  const cleared = await json<{ item: null }>(clear);
+  assert.equal(cleared.item, null);
+  const empty = await json<{ items: unknown[] }>(
+    await app.request(`/api/projects/${project.id}/platform-targets`),
+  );
+  assert.equal(empty.items.length, 0);
+});
+
 test("HTTP library: missing projectId rejected", async () => {
   const { app } = tempApp();
   const res = await app.request("/api/contents", {

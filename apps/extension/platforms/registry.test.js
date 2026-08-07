@@ -2,6 +2,9 @@
  * Smoke tests for extension platform registry (runs in Node).
  * Guards against SW-breaking parse/import regressions (e.g. premature block-comment close).
  */
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -12,7 +15,18 @@ import {
   getPlatform,
   listUiMeta,
 } from "./registry.js";
+import { getPlatformFeatures } from "./shared/capabilities.js";
 import { signCsdnRequest, CSDN_API_KEY } from "./csdn/sign.js";
+
+const FEATURES_SOT = JSON.parse(
+  readFileSync(
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      "../../../packages/application/src/best-effort-platform-features.json",
+    ),
+    "utf8",
+  ),
+);
 
 describe("extension platform registry", () => {
   it("loads adapters without syntax/import errors", () => {
@@ -45,16 +59,46 @@ describe("extension platform registry", () => {
     assert.deepEqual(ids, ["cnblogs", "csdn", "jianshu", "juejin", "zhihu"]);
   });
 
+  it("exposes transportSpec / mediaProvider / features on adapters", () => {
+    assert.equal(getPlatform("cnblogs")?.transportSpecId, "cnblogs");
+    assert.equal(getPlatform("juejin")?.transportSpecId, "juejin");
+    assert.equal(getPlatform("juejin")?.mediaProviderId, "juejin-imagex");
+    assert.equal(getPlatform("zhihu")?.mediaProviderId, "zhihu-images");
+    assert.equal(getPlatform("csdn")?.mediaProviderId, "csdn-obs");
+    const meta = listUiMeta().find((p) => p.id === "cnblogs");
+    assert.equal(meta?.features?.draft, true);
+    assert.equal(meta?.features?.publish, false);
+    const zhihuMeta = listUiMeta().find((p) => p.id === "zhihu");
+    assert.equal(zhihuMeta?.features?.mediaUpload, true);
+    const csdnMeta = listUiMeta().find((p) => p.id === "csdn");
+    assert.equal(csdnMeta?.features?.mediaUpload, true);
+    const juejinMeta = listUiMeta().find((p) => p.id === "juejin");
+    assert.equal(juejinMeta?.features?.mediaUpload, true);
+  });
+
+  it("draft/publish features match application FEATURES SoT (A1 dual-table)", () => {
+    for (const [id, expected] of Object.entries(FEATURES_SOT)) {
+      const adapter = getPlatform(id);
+      assert.ok(adapter, id);
+      const f = getPlatformFeatures(adapter);
+      assert.equal(f.draft, expected.draft, `${id}.draft`);
+      assert.equal(f.publish, expected.publish, `${id}.publish`);
+    }
+  });
+
   it("collects host permissions for new platforms", () => {
     const hosts = collectHostPermissions().join(" ");
     assert.match(hosts, /zhihu/);
     assert.match(hosts, /csdn/);
     assert.match(hosts, /juejin/);
+    assert.match(hosts, /imagex\.bytedanceapi/);
+    assert.match(hosts, /douyin\.com/);
     assert.match(hosts, /jianshu/);
     assert.match(hosts, /cnblogs/);
     assert.match(hosts, /xiaohongshu|edith/);
     assert.doesNotMatch(hosts, /upload\.cnblogs/);
-    assert.equal(typeof getPlatform("cnblogs")?.ensureTransport, "function");
+    assert.equal(getPlatform("cnblogs")?.transportSpecId, "cnblogs");
+    assert.equal(typeof getPlatform("cnblogs")?.ensureTransport, "undefined");
   });
 
   it("checkAllAuth returns a state for every registered platform", async () => {

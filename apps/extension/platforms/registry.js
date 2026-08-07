@@ -2,7 +2,7 @@
  * Single source of truth for extension platforms.
  *
  * Order = sidebar order. Bridge heartbeat / deliver only use adapters
- * that declare draft/publish capabilities.
+ * that are deliverable (draft|publish features + deliver fn).
  */
 
 import { zhihu } from "./zhihu/index.js";
@@ -14,6 +14,8 @@ import { xiaohongshu } from "./xiaohongshu/index.js";
 import { wechatOa } from "./wechat_oa/index.js";
 import { planned } from "./planned.js";
 import { authResultToUiState } from "./shared/auth-ui.js";
+import { getPlatformFeatures, isDeliverableAdapter } from "./shared/capabilities.js";
+import { ensureTransportSpec } from "./shared/transport.js";
 
 /** @type {import('./types.js').PlatformAdapter[]} */
 export const PLATFORMS = [
@@ -36,7 +38,7 @@ export function getPlatform(id) {
 
 /** Platforms the SW may claim+deliver for. */
 export function deliverablePlatformIds() {
-  return PLATFORMS.filter((p) => typeof p.deliver === "function").map((p) => p.id);
+  return PLATFORMS.filter((p) => isDeliverableAdapter(p)).map((p) => p.id);
 }
 
 /** UI-safe meta (no functions) for the side panel. */
@@ -48,20 +50,21 @@ export function listUiMeta() {
     loginUrl: p.loginUrl,
     authMode: p.authMode,
     capabilities: [...p.capabilities],
+    features: getPlatformFeatures(p),
     note: p.note,
   }));
 }
 
 /**
- * Run adapter transport hooks (e.g. cnblogs DNR). SW should call this — not hardcode platforms.
+ * Install declarative transports for every adapter that declares transportSpecId.
  * @returns {Promise<void>}
  */
 export async function ensureAllTransports() {
   await Promise.all(
     PLATFORMS.map(async (p) => {
-      if (typeof p.ensureTransport !== "function") return;
+      if (!p.transportSpecId) return;
       try {
-        await p.ensureTransport();
+        await ensureTransportSpec(p.transportSpecId);
       } catch (err) {
         console.warn(`[linggo-ext] ensureTransport ${p.id}`, err);
       }

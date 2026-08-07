@@ -18,6 +18,18 @@ export interface ProjectRow {
   archived_at: string | null;
 }
 
+/** Linggo project → platform container (notebook / column / …). */
+export interface ProjectPlatformTargetRow {
+  id: string;
+  tenant_id: string;
+  project_id: string;
+  platform: string;
+  container_kind: string;
+  remote_id: string;
+  remote_name: string | null;
+  updated_at: string;
+}
+
 export interface SourceDocRow {
   id: string;
   tenant_id: string;
@@ -115,6 +127,17 @@ CREATE TABLE IF NOT EXISTS projects (
   name TEXT NOT NULL,
   created_at TEXT NOT NULL,
   archived_at TEXT
+);
+CREATE TABLE IF NOT EXISTS project_platform_targets (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  project_id TEXT NOT NULL,
+  platform TEXT NOT NULL,
+  container_kind TEXT NOT NULL,
+  remote_id TEXT NOT NULL,
+  remote_name TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE(project_id, platform, container_kind)
 );
 CREATE TABLE IF NOT EXISTS source_docs (
   id TEXT PRIMARY KEY,

@@ -13,8 +13,31 @@ import { rewriteMarkdownImages, assetRowsToDataUriMapping } from "@linggo/format
 import { getPublisher } from "@linggo/publisher";
 import type { ApplicationService } from "./application-service.js";
 import { listAssetsForVersion } from "./ingest.js";
+import {
+  degradedPublishToDraftMessage,
+  resolveClaimDeliveryMode,
+} from "./best-effort-capabilities.js";
+import {
+  getProjectPlatformTarget,
+  projectIdForPublishJob,
+} from "./project-platform-targets.js";
 import { getAppSettings, type BestEffortDelivery } from "./settings.js";
 import { asPublishStatus, now } from "./util.js";
+
+const PLATFORM_LABEL: Partial<Record<PlatformId, string>> = {
+  zhihu: "知乎",
+  csdn: "CSDN",
+  juejin: "掘金",
+  jianshu: "简书",
+  cnblogs: "博客园",
+};
+
+export type ExtensionClaimTaxonomy = {
+  categoryId?: string;
+  tagIds?: string[];
+  columnIds?: string[];
+  extra?: Record<string, unknown>;
+};
 
 export type ExtensionClaimedJob = {
   outboxId: string;
@@ -22,10 +45,18 @@ export type ExtensionClaimedJob = {
   platform: PlatformId;
   title: string;
   contentHtml: string;
-  /** CSDN saveArticle.markdowncontent (Zhihu ignores). */
+  /** CSDN saveArticle.markdowncontent / juejin mark_content (Zhihu ignores). */
   contentMarkdown?: string;
-  /** draft = 只写编辑区/草稿；publish = 直接上线 */
+  /** draft = 只写编辑区/草稿；publish = 直接上线（claim 已按平台能力裁剪） */
   deliveryMode: BestEffortDelivery;
+  /** True when global publish was degraded to draft for this platform. */
+  degradedFromPublish?: boolean;
+  /** Product-facing tip when degraded (also echoed on complete note). */
+  deliveryNote?: string;
+  /** Stable SW dedupe key: `jobId:attempts` (survives outbox recycle; changes on re-push). */
+  clientDeliveryKey: string;
+  /** Pre-resolved platform landing; adapters must not resolve projects. */
+  taxonomy?: ExtensionClaimTaxonomy;
 };
 
 /** In-process heartbeat — single local API process. */
@@ -166,15 +197,33 @@ export async function claimExtensionJobs(
         throw new Error(`cannot claim job in status ${st}`);
       }
 
-      const deliveryMode = getAppSettings(svc).bestEffortDelivery;
+      const requested = getAppSettings(svc).bestEffortDelivery;
+      const platform = job.platform as PlatformId;
+      const resolved = resolveClaimDeliveryMode(platform, requested);
+      if (resolved.error) {
+        throw new Error(resolved.error);
+      }
+      const deliveryNote = resolved.degradedFromPublish
+        ? degradedPublishToDraftMessage(PLATFORM_LABEL[platform] || platform)
+        : undefined;
+      const attemptsRow = svc.db.get<{ attempts: number }>(
+        "SELECT attempts FROM publish_jobs WHERE id = ? LIMIT 1",
+        [jobId],
+      );
+      const attempts = Number(attemptsRow?.attempts ?? 0);
+      const taxonomy = resolveClaimTaxonomy(svc, job);
       claimed.push({
         outboxId: qj.id,
         jobId,
-        platform: job.platform as PlatformId,
+        platform,
         title: prepared.title,
         contentHtml: prepared.contentHtml,
         contentMarkdown: prepared.contentMarkdown,
-        deliveryMode,
+        deliveryMode: resolved.deliveryMode,
+        degradedFromPublish: resolved.degradedFromPublish || undefined,
+        deliveryNote,
+        clientDeliveryKey: `${jobId}:${attempts}`,
+        ...(taxonomy ? { taxonomy } : {}),
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -198,10 +247,82 @@ export async function claimExtensionJobs(
   return claimed;
 }
 
+type PreparedClaimPayload = {
+  title: string;
+  contentHtml: string;
+  contentMarkdown?: string;
+};
+
+/** Fill claim taxonomy from project_platform_targets (S5b / T1). Adapter must not resolve. */
+function resolveClaimTaxonomy(
+  svc: ApplicationService,
+  job: PublishJobRow,
+): ExtensionClaimTaxonomy | undefined {
+  const platform = job.platform as PlatformId;
+  if (platform !== "jianshu") return undefined;
+
+  const projectId = projectIdForPublishJob(svc.db, job.note_version_id);
+  if (!projectId) return undefined;
+
+  const target = getProjectPlatformTarget(svc.db, {
+    projectId,
+    platform: "jianshu",
+    containerKind: "notebook",
+    tenantId: job.tenant_id,
+  });
+  if (!target?.remoteId) return undefined;
+
+  return {
+    columnIds: [target.remoteId],
+    extra: { notebookId: target.remoteId },
+  };
+}
+
+type ClaimPrepareFn = (input: {
+  title: string;
+  bodyMarkdown: string;
+}) => Promise<PreparedClaimPayload>;
+
+/** Per-platform claim formatters — add a platform here instead of growing if-chains. */
+const CLAIM_PREPARE: Partial<Record<PlatformId, ClaimPrepareFn>> = {
+  zhihu: async ({ title, bodyMarkdown }) => {
+    const payload = await formatZhihuAsync({ title, bodyMarkdown });
+    return { title: payload.title, contentHtml: payload.body };
+  },
+  csdn: async ({ title, bodyMarkdown }) => {
+    const payload = await formatCsdnPublishAsync({ title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: payload.html,
+      contentMarkdown: payload.markdown,
+    };
+  },
+  juejin: async ({ title, bodyMarkdown }) => {
+    const payload = await formatJuejinPublishAsync({ title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: "",
+      contentMarkdown: payload.markdown,
+    };
+  },
+  jianshu: async ({ title, bodyMarkdown }) => {
+    const payload = await formatJianshuPublishAsync({ title, bodyMarkdown });
+    return { title: payload.title, contentHtml: payload.html };
+  },
+  cnblogs: async ({ title, bodyMarkdown }) => {
+    const payload = await formatCnblogsPublishAsync({ title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: "",
+      contentMarkdown: payload.markdown,
+    };
+  },
+};
+
 async function prepareBestEffortPayload(
   svc: ApplicationService,
   job: PublishJobRow,
-): Promise<{ title: string; contentHtml: string; contentMarkdown?: string }> {
+): Promise<PreparedClaimPayload> {
   const version = svc.db.get<NoteVersionRow>("SELECT * FROM note_versions WHERE id = ? LIMIT 1", [
     job.note_version_id,
   ]);
@@ -215,42 +336,9 @@ async function prepareBestEffortPayload(
     ? rewriteMarkdownImages(version.body_markdown, mapping)
     : version.body_markdown;
 
-  if (platform === "zhihu") {
-    const payload = await formatZhihuAsync({ title: version.title, bodyMarkdown });
-    return { title: payload.title, contentHtml: payload.body };
-  }
-
-  if (platform === "csdn") {
-    // Community: markdowncontent + rendered HTML content for saveArticle.
-    const payload = await formatCsdnPublishAsync({ title: version.title, bodyMarkdown });
-    return {
-      title: payload.title,
-      contentHtml: payload.html,
-      contentMarkdown: payload.markdown,
-    };
-  }
-
-  if (platform === "juejin") {
-    const payload = await formatJuejinPublishAsync({ title: version.title, bodyMarkdown });
-    return {
-      title: payload.title,
-      contentHtml: "",
-      contentMarkdown: payload.markdown,
-    };
-  }
-
-  if (platform === "jianshu") {
-    const payload = await formatJianshuPublishAsync({ title: version.title, bodyMarkdown });
-    return { title: payload.title, contentHtml: payload.html };
-  }
-
-  if (platform === "cnblogs") {
-    const payload = await formatCnblogsPublishAsync({ title: version.title, bodyMarkdown });
-    return {
-      title: payload.title,
-      contentHtml: "",
-      contentMarkdown: payload.markdown,
-    };
+  const prepare = CLAIM_PREPARE[platform];
+  if (prepare) {
+    return prepare({ title: version.title, bodyMarkdown });
   }
 
   const payload = getFormatter(platform).format({ title: version.title, bodyMarkdown });
@@ -261,6 +349,9 @@ async function prepareBestEffortPayload(
 
   return { title: payload.title, contentHtml };
 }
+
+/** Soft tip stored in publish_jobs.error for success rows (UI shows muted, not danger). */
+export const COMPLETE_TIP_PREFIX = "提示：";
 
 export async function completeExtensionJob(
   svc: ApplicationService,
@@ -273,6 +364,9 @@ export async function completeExtensionJob(
     /** true = went live on platform; false/omit = draft box only */
     published?: boolean;
     error?: string;
+    /** Non-fatal product tip (degrade / media soft-fail). */
+    note?: string;
+    warnings?: string[];
   },
 ): Promise<void> {
   recordExtensionHeartbeat();
@@ -358,7 +452,13 @@ export async function completeExtensionJob(
   } else if (after !== "drafted" && after !== "published") {
     svc.transitionPublishSync(input.jobId, outcome);
   }
-  svc.db.run("UPDATE publish_jobs SET error = NULL, updated_at = ? WHERE id = ?", [
+  const tipParts = [
+    input.note?.trim(),
+    ...(input.warnings || []).map((w) => String(w || "").trim()).filter(Boolean),
+  ].filter(Boolean) as string[];
+  const tip = tipParts.length ? `${COMPLETE_TIP_PREFIX}${tipParts.join("；")}` : null;
+  svc.db.run("UPDATE publish_jobs SET error = ?, updated_at = ? WHERE id = ?", [
+    tip,
     now(),
     input.jobId,
   ]);

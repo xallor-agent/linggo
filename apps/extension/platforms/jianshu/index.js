@@ -3,6 +3,7 @@
  *
  * - Auth: GET www.jianshu.com/settings/basic.json
  * - Draft: POST /author/notes → PUT /author/notes/{id} with HTML content
+ * - Notebook: prefer job.taxonomy (S5a); else notebooks[0] + honest warning
  * - Publish: community old driver has no publicize API → publish mode creates draft
  *   then fails with guidance to finish in writer (honest; do not invent endpoints).
  */
@@ -16,6 +17,7 @@ export const jianshu = {
   authMode: "browser",
   /** Community public driver is draft-only; publish capability omitted. */
   capabilities: ["detect", "draft"],
+  features: { taxonomy: true },
   hostPermissions: [
     "https://www.jianshu.com/*",
     "https://upload.jianshu.io/*",
@@ -43,6 +45,7 @@ export const jianshu = {
     const auth = await this.checkAuth();
     if (!auth.ok) throw new Error(auth.error || "jianshu not logged in");
 
+    // Last-line defense: claim/SW should already degrade publish→draft via capabilities.
     if (job.deliveryMode !== "draft") {
       throw new Error(
         "简书社区公开驱动仅支持草稿。请在设置将 BestEffort 改为「发送到编辑区」，或在 Writer 手动发布。",
@@ -54,11 +57,10 @@ export const jianshu = {
       throw new Error("jianshu deliver requires contentHtml from Linggo claim");
     }
 
-    const notebooks = await fetchJson("https://www.jianshu.com/author/notebooks");
-    if (!Array.isArray(notebooks) || !notebooks[0]?.id) {
-      throw new Error("jianshu: no notebook (请先在简书创建文集)");
-    }
-    const notebookId = notebooks[0].id;
+    const resolved = await resolveJianshuNotebookId(job.taxonomy);
+    const notebookId = resolved.notebookId;
+    /** @type {string[]} */
+    const warnings = [...resolved.warnings];
 
     const created = await fetchJson("https://www.jianshu.com/author/notes", {
       method: "POST",
@@ -102,9 +104,34 @@ export const jianshu = {
       draftUrl,
       articleUrl: draftUrl,
       published: false,
+      warnings: warnings.length ? warnings : undefined,
     };
   },
 };
+
+/**
+ * Prefer pre-resolved taxonomy; else first notebook + honest tip (S5a).
+ * @param {import('../types.js').DeliveryTaxonomy | undefined} taxonomy
+ * @returns {Promise<{ notebookId: string | number, warnings: string[] }>}
+ */
+export async function resolveJianshuNotebookId(taxonomy) {
+  const fromJob =
+    taxonomy?.extra?.notebookId ??
+    taxonomy?.columnIds?.[0] ??
+    taxonomy?.categoryId;
+  if (fromJob != null && String(fromJob).trim()) {
+    return { notebookId: fromJob, warnings: [] };
+  }
+
+  const notebooks = await fetchJson("https://www.jianshu.com/author/notebooks");
+  if (!Array.isArray(notebooks) || !notebooks[0]?.id) {
+    throw new Error("jianshu: no notebook (请先在简书创建文集)");
+  }
+  return {
+    notebookId: notebooks[0].id,
+    warnings: ["未指定文集，已写入默认文集（列表第一项）；项目映射见设置（待接线）"],
+  };
+}
 
 async function fetchJson(url, options = {}) {
   const res = await fetch(url, {

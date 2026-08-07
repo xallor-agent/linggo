@@ -93,6 +93,61 @@ export function createLibraryRoutes(appSvc: ApplicationService): Hono {
     }
   });
 
+  app.get("/api/projects/:id/platform-targets", async (c) => {
+    try {
+      const items = await appSvc.listProjectPlatformTargets({
+        projectId: c.req.param("id"),
+      });
+      return c.json({ items });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "list failed" }, 400);
+    }
+  });
+
+  app.put("/api/projects/:id/platform-targets", async (c) => {
+    try {
+      const body = await c.req.json<{
+        platform?: string;
+        containerKind?: string;
+        remoteId?: string;
+        remoteName?: string | null;
+      }>();
+      const platform = String(body.platform || "").trim();
+      const containerKind = String(body.containerKind || "").trim();
+      if (!platform || !containerKind) {
+        return c.json({ error: "platform and containerKind required" }, 400);
+      }
+      const item = await appSvc.upsertProjectPlatformTarget({
+        projectId: c.req.param("id"),
+        platform,
+        containerKind,
+        remoteId: String(body.remoteId ?? ""),
+        remoteName: body.remoteName,
+      });
+      return c.json({ item });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "upsert failed" }, 400);
+    }
+  });
+
+  app.delete("/api/projects/:id/platform-targets", async (c) => {
+    try {
+      const platform = String(c.req.query("platform") || "").trim();
+      const containerKind = String(c.req.query("containerKind") || "").trim();
+      if (!platform || !containerKind) {
+        return c.json({ error: "platform and containerKind query required" }, 400);
+      }
+      await appSvc.deleteProjectPlatformTarget({
+        projectId: c.req.param("id"),
+        platform,
+        containerKind,
+      });
+      return c.json({ ok: true });
+    } catch (err) {
+      return c.json({ error: err instanceof Error ? err.message : "delete failed" }, 400);
+    }
+  });
+
   app.get("/api/contents", async (c) => {
     const projectId = c.req.query("projectId") || undefined;
     const items = await appSvc.listLibraryContents({ projectId });

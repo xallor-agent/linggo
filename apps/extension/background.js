@@ -13,6 +13,7 @@ import {
   getPlatform,
   listUiMeta,
 } from "./platforms/registry.js";
+import { runPublishJob } from "./platforms/shared/publish-runtime.js";
 import {
   DEFAULT_API_CANDIDATES,
   discoverLinggoApiBase,
@@ -21,7 +22,7 @@ import {
 
 const DEFAULT_API = "http://127.0.0.1:5173";
 const ALARM = "linggo-tick";
-const VERSION = "0.7.16";
+const VERSION = "0.7.22";
 
 /** Open UI in the browser side panel when the toolbar icon is clicked. */
 if (chrome.sidePanel?.setPanelBehavior) {
@@ -30,13 +31,8 @@ if (chrome.sidePanel?.setPanelBehavior) {
     .catch((err) => console.warn("[linggo] sidePanel behavior", err));
 }
 
+/** Single transport bootstrap — onInstalled/onStartup also fire SW start where this runs. */
 void ensureAllTransports();
-chrome.runtime.onInstalled?.addListener(() => {
-  void ensureAllTransports();
-});
-chrome.runtime.onStartup?.addListener(() => {
-  void ensureAllTransports();
-});
 
 async function getApiBase() {
   const { apiBase } = await chrome.storage.local.get(["apiBase"]);
@@ -81,11 +77,7 @@ async function api(path, options = {}) {
 }
 
 async function publishJob(job) {
-  const platform = getPlatform(job.platform);
-  if (!platform?.deliver) {
-    throw new Error(`unsupported platform in extension: ${job.platform}`);
-  }
-  return platform.deliver(job);
+  return runPublishJob(job, { getPlatform });
 }
 
 /**
@@ -174,7 +166,16 @@ async function tick({ claim = true } = {}) {
     let lastPublishError = null;
     for (const job of jobs) {
       try {
-        const result = await publishJob(job);
+        const {
+          result,
+          effectiveMode,
+          deliveryNote,
+        } = await publishJob(job);
+        const noteParts = [
+          job.deliveryNote,
+          deliveryNote,
+          ...(result.warnings || []),
+        ].filter(Boolean);
         const completed = await completeJob({
           jobId: job.jobId,
           outboxId: job.outboxId,
@@ -182,9 +183,13 @@ async function tick({ claim = true } = {}) {
           externalId: result.externalId,
           draftUrl: result.articleUrl || result.draftUrl,
           published: Boolean(result.published),
+          note: noteParts.length ? noteParts.join("；") : undefined,
+          warnings: result.warnings,
         });
-        const mode = job.deliveryMode === "draft" ? "draft" : "publish";
-        lastResult = `${mode} ${job.platform} ${result.externalId}`;
+        lastResult = `${effectiveMode} ${job.platform} ${result.externalId}`;
+        if (deliveryNote || job.deliveryNote) {
+          lastResult += ` · ${deliveryNote || job.deliveryNote}`;
+        }
         if (!completed) {
           lastPublishError = "投递成功但回报 Linggo 失败，请检查 API 后重试";
           lastResult = "failed";

@@ -9,33 +9,33 @@ apps/extension/
   background.js          # SW 编排：API / claim / messaging（勿塞平台细节）
   popup.html / popup.js  # 侧边栏 UI（只渲染 registry 结果）
   platforms/
-    types.js             # JSDoc 契约
+    types.js             # JSDoc 契约（DeliverJob / features / MediaProvider）
     registry.js          # ★ 唯一注册表（增删平台只改这里 + 适配器文件）
-    shared/probe.js      # fetchJson/TextWithCreds · cookiePresent · pickHumanLabel
+    shared/              # probe · capabilities · transport · auth-ui · linggo-api
+    media/               # rewrite.js + apply.js + MediaProvider；勿把图床堆进各 index.js
     planned.js           # 未接线占位
-    zhihu/index.js       # detect + draft/publish
-    csdn/                # detect + saveArticle draft/publish (+ sign.js)
-    juejin/              # detect + draft/create + article/publish
-    jianshu/             # detect + writer notes draft（无社区直发 API）
-    cnblogs/             # detect + i.cnblogs.com markdown draft
-    xiaohongshu/         # detect only（长文投递未接线）
-    wechat_oa/index.js   # server 凭证提示
+    zhihu/ · csdn/ · juejin/ · jianshu/ · cnblogs/{index,auth,write,errors,constants} · …
   manifest.json          # host_permissions 必须覆盖适配器声明
 ```
 
 ## 新增 / 升级平台（检查清单）
 
-1. **新建** `platforms/<id>/index.js`，导出 `PlatformAdapter`：
+1. **新建** `platforms/<id>/index.js`，导出**瘦** `PlatformAdapter`：
    - 必填：`id` `name` `color` `loginUrl` `authMode` `capabilities` `hostPermissions`
    - `authMode: "browser"` → 实现 `checkAuth()`
    - 可投递 → 实现 `deliver(job)`，并把 `draft`/`publish` 写入 `capabilities`
+   - 需要 DNR → 在 `shared/transport.js` 增加 `TransportSpec`，适配器只声明 `transportSpecId`（checkAuth/写门禁可直接 `ensureTransportSpec`；勿再挂 `ensureTransport` 钩子）
+   - 需要图床 → 在 `platforms/media/` 实现 `MediaProvider`，用 `media/rewrite.js` 做 md/html 扫描替换（软失败），适配器经 `applyMediaProvider` 调用并只声明 `mediaProviderId`（**禁止**把 OBS/ImageX/AWS 堆进 `index.js`，禁止再抄一套扫描循环）
+   - 同步 `packages/application/src/best-effort-capabilities.ts` 的 draft/publish 能力（claim 降级用）
 2. **注册**：在 `platforms/registry.js` 的 `PLATFORMS` 数组插入（顺序=侧边栏顺序）；若从 `planned.js` 提升，先删占位。
 3. **权限**：把该适配器的 `hostPermissions` **原样**写入 `manifest.json`；需要读 Cookie 时加 `"cookies"`。
 4. **版本**：bump `manifest.json` + `background.js` 的 `VERSION`。
 5. **验证**：扩展页重新加载 → 侧边栏刷新 → 该行显示「可用 / 需登录」，不再是「未检测」。
 6. **诚实**：未实现 `deliver` 时不要把平台写进产品「已支持发布」文案；`capabilities` 只写已有能力。
-7. **写接口 CSRF**：若平台校验 Origin/Referer（如博客园 `i.cnblogs.com`），须在 `platforms/shared/header-rules.js` 用 `declarativeNetRequest`（`initiatorDomains=扩展 id`）注入头；仅在 `fetch` options 里写 Origin **不够**。
-8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；行内短提示与「去开通 / 去登录」在扩展红框区完成。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
+7. **写接口 CSRF**：Origin/Referer 用 `shared/transport.js` 的 declarativeNetRequest（`initiatorDomains=扩展 id`）；仅在 `fetch` options 里写 Origin **不够**。
+8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；`features.publish===false` 时展示「仅草稿」。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
+9. **测约**：遵守 [`docs/plans/platform-testing.md`](../../docs/plans/platform-testing.md)；运行时合同见 [`docs/plans/platform-adapter-runtime.md`](../../docs/plans/platform-adapter-runtime.md)。
+10. **投递幂等键**：claim 发 `clientDeliveryKey = jobId:attempts`；重新推送勿把 attempts 清零。
 
 ## 消息面（popup ↔ SW）
 
@@ -47,7 +47,7 @@ apps/extension/
 | `connect-now` / `tick-now` | Linggo 连接 / 认领 |
 | `get-status` / `set-api` | API base 与心跳状态 |
 
-适配器可选 `ensureTransport()`（如博客园 DNR）；由 `registry.ensureAllTransports` 在 SW 启动时调用，**禁止**在 `background.js` 硬编码平台 DNR。
+适配器声明 `transportSpecId`；由 `registry.ensureAllTransports` 在 SW 启动时调用，**禁止**在 `background.js` 硬编码平台 DNR。SW `runPublishJob` 会按 features 降级并套 `delivery-guard`。
 
 ## 禁止
 

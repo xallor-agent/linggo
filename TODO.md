@@ -17,11 +17,16 @@
 - [ ] AGENT_SURFACE 机器可读清单（若需要再考虑 YAML；现以 Markdown 表为准）
 - [ ] 发布任务演示态迁入 API/DB（离开 localStorage UI prefs）
 - [x] 博客园 `cnblogs` BestEffort：扩展检测 + Markdown 草稿投递（`i.cnblogs.com/api/posts`）；图床未做
+- [x] **平台运行时合同** C0–C6 + 多模型 Act on A1–A6（扩展 0.7.19）；S* 重梳见 [`docs/plans/platform-adapter-runtime.md`](docs/plans/platform-adapter-runtime.md) §9.2–9.4
+- [x] 运行时收尾 R1–R3 + S5a（扩展 0.7.20）：delivery key、transport 合流/清理、侧栏仅草稿、简书消费 taxonomy
+- [x] 简书 notebook **S5b/T1** 竖切：映射表 + claim taxonomy + HTTP + 项目设置粘贴 ID（扩展拉 notebooks 下拉未做）
+- [x] 掘金 J1–J3（扩展 **0.7.22**）：TransportSpec + `juejin-imagex` MediaProvider（模块化，未堆进 index.js）
+- [ ] 掘金 J5 人工验收 + 可选 e2e：[`docs/plans/juejin-besteffort-parity.md`](docs/plans/juejin-besteffort-parity.md)
 - [ ] 简书：公司网易 403 时需换网络验证真草稿
 
 ## 产品
 
 - [ ] 「项目」文案演进为「空间 / 内容项目 / Campaign」（表名可不改）
-- [ ] **项目 ↔ 平台落点（专栏/分类/文集）**：调研与分阶段计划见 [`docs/plans/project-platform-taxonomy.md`](docs/plans/project-platform-taxonomy.md)（未开工；§3 未摸清项须补调研后再实现）
+- [ ] **项目 ↔ 平台落点（专栏/分类/文集）**：T1 竖切已落地；T2+ 见 [`docs/plans/project-platform-taxonomy.md`](docs/plans/project-platform-taxonomy.md)
 - [ ] 内容库 export/import JSON 快照 HTTP
 - [ ] 多租户细粒度权限（现仅校验 project 存在）

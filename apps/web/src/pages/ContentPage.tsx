@@ -35,6 +35,10 @@ import {
   snapshotFileList,
   type ImportPayloadFile,
 } from "../../modules/local-md";
+import {
+  apiListProjectPlatformTargets,
+  apiUpsertProjectPlatformTarget,
+} from "../../modules/api";
 import type { ContentStageFilter, LibraryStageAction, ProjectScope } from "../../modules/types";
 import { formatDateTime } from "../../modules/util";
 import { SEND_PLATFORMS, useApp } from "@/app/AppProvider";
@@ -150,6 +154,8 @@ export function ContentPage() {
   const [renameProjectOpen, setRenameProjectOpen] = useState(false);
   const [renameProjectId, setRenameProjectId] = useState("");
   const [renameProjectValue, setRenameProjectValue] = useState("");
+  const [jianshuNotebookId, setJianshuNotebookId] = useState("");
+  const [jianshuNotebookName, setJianshuNotebookName] = useState("");
   const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
   const [deleteProjectId, setDeleteProjectId] = useState("");
   const [deleteProjectName, setDeleteProjectName] = useState("");
@@ -286,15 +292,42 @@ export function ContentPage() {
     }
   }
 
-  function openRenameProject(projectId: string, name: string) {
+  async function openRenameProject(projectId: string, name: string) {
     setRenameProjectId(projectId);
     setRenameProjectValue(name);
+    setJianshuNotebookId("");
+    setJianshuNotebookName("");
     setRenameProjectOpen(true);
+    try {
+      const targets = await apiListProjectPlatformTargets(projectId);
+      const nb = targets.find(
+        (t) => t.platform === "jianshu" && t.containerKind === "notebook",
+      );
+      if (nb) {
+        setJianshuNotebookId(nb.remoteId);
+        setJianshuNotebookName(nb.remoteName ?? "");
+      }
+    } catch {
+      /* non-blocking: name rename still works */
+    }
   }
 
   async function confirmRenameProject() {
     const ok = await renameProject(renameProjectId, renameProjectValue);
-    if (ok) setRenameProjectOpen(false);
+    if (!ok) return;
+    try {
+      await apiUpsertProjectPlatformTarget({
+        projectId: renameProjectId,
+        platform: "jianshu",
+        containerKind: "notebook",
+        remoteId: jianshuNotebookId.trim(),
+        remoteName: jianshuNotebookName.trim() || null,
+      });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "简书文集绑定保存失败");
+      return;
+    }
+    setRenameProjectOpen(false);
   }
 
   function openDeleteProject(projectId: string, name: string) {
@@ -469,7 +502,7 @@ export function ContentPage() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
                     <DropdownMenuItem onClick={() => openRenameProject(p.projectId!, p.label)}>
-                      重命名
+                      项目设置
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       className="text-danger focus:text-danger"
@@ -849,12 +882,14 @@ export function ContentPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Rename project */}
+      {/* Project settings (name + jianshu notebook bind) */}
       <Dialog open={renameProjectOpen} onOpenChange={setRenameProjectOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>重命名项目</DialogTitle>
-            <DialogDescription>修改项目名称，不影响已有内容。</DialogDescription>
+            <DialogTitle>项目设置</DialogTitle>
+            <DialogDescription>
+              修改名称；可选绑定简书文集 ID（在简书作家后台 URL 或列表接口中查看）。未绑定则投递默认第一个文集。
+            </DialogDescription>
           </DialogHeader>
           <Input
             autoFocus
@@ -862,6 +897,16 @@ export function ContentPage() {
             value={renameProjectValue}
             onChange={(e) => setRenameProjectValue(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && confirmRenameProject()}
+          />
+          <Input
+            placeholder="简书文集 ID（可留空）"
+            value={jianshuNotebookId}
+            onChange={(e) => setJianshuNotebookId(e.target.value)}
+          />
+          <Input
+            placeholder="文集名称（可选，仅展示）"
+            value={jianshuNotebookName}
+            onChange={(e) => setJianshuNotebookName(e.target.value)}
           />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRenameProjectOpen(false)}>

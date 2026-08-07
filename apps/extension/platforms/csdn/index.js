@@ -6,14 +6,15 @@
  * - Write: signed POST /blog-console-api/v3/mdeditor/saveArticle
  *   - draft:   status=2, pubStatus="draft"
  *   - publish: status=0, pubStatus="publish"
- * - Images: signed upload signature → Huawei OBS (optional rewrite)
+ * - Images: MediaProvider `csdn-obs` (signature → Huawei OBS)
  *
  * Upstream Wechatsync adapter currently hardcodes draft; publish mode uses the
  * same saveArticle fields documented by community tooling (acedata / blog research).
  */
 
-import { signCsdnRequest } from "./sign.js";
+import { applyMediaProvider } from "../media/apply.js";
 import { cookieValue, fetchJsonWithCreds, pickHumanLabel } from "../shared/probe.js";
+import { signCsdnRequest } from "./sign.js";
 
 /** CSDN auto-generated login ids (passport qq_/weixin_…); not the UI nickname. */
 const MACHINE_USERNAME = /^(qq|weixin|wx|blog)_?\d+$/i;
@@ -82,6 +83,7 @@ export const csdn = {
   loginUrl: "https://passport.csdn.net/login",
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
+  mediaProviderId: "csdn-obs",
   hostPermissions: [
     "https://*.csdn.net/*",
     "https://bizapi.csdn.net/*",
@@ -125,8 +127,10 @@ export const csdn = {
       throw new Error("csdn deliver requires contentHtml (rendered) from Linggo claim");
     }
 
-    markdown = await materializeMarkdownImages(markdown);
-    html = await materializeHtmlImages(html);
+    const media = await applyMediaProvider(this.mediaProviderId, { markdown, html });
+    markdown = media.markdown !== undefined ? String(media.markdown) : markdown;
+    html = media.html !== undefined ? String(media.html) : html;
+    const mediaWarnings = media.warnings;
 
     const apiPath = "/blog-console-api/v3/mdeditor/saveArticle";
     const headers = await signCsdnRequest(apiPath, "POST");
@@ -181,6 +185,7 @@ export const csdn = {
         draftUrl,
         articleUrl: draftUrl,
         published: false,
+        warnings: mediaWarnings.length ? mediaWarnings : undefined,
       };
     }
 
@@ -194,6 +199,7 @@ export const csdn = {
       draftUrl: articleUrl,
       articleUrl,
       published: true,
+      warnings: mediaWarnings.length ? mediaWarnings : undefined,
     };
   },
 };
@@ -214,135 +220,4 @@ async function probeBaseInfo() {
     console.warn("[linggo-ext] csdn getBaseInfo", err);
     return null;
   }
-}
-
-async function materializeMarkdownImages(markdown) {
-  const re = /!\[([^\]]*)\]\(([^)]+)\)/g;
-  const found = [...markdown.matchAll(re)];
-  if (!found.length) return markdown;
-
-  const cache = new Map();
-  let out = markdown;
-  for (const m of found) {
-    const full = m[0];
-    const alt = m[1] ?? "";
-    const src = (m[2] ?? "").trim();
-    if (!src || isCsdnHosted(src)) continue;
-    if (!(src.startsWith("data:image/") || /^https?:\/\//i.test(src))) continue;
-
-    let cdn = cache.get(src);
-    if (!cdn) {
-      try {
-        cdn = await uploadImageSrc(src);
-        cache.set(src, cdn);
-      } catch (err) {
-        console.warn("[linggo-ext] csdn md image", src.slice(0, 48), err);
-        continue;
-      }
-    }
-    out = out.replace(full, `![${alt}](${cdn})`);
-  }
-  return out;
-}
-
-async function materializeHtmlImages(html) {
-  const re = /(<img\b[^>]*?\bsrc=")([^"]+)(")/gi;
-  const found = [...html.matchAll(re)];
-  if (!found.length) return html;
-
-  const cache = new Map();
-  let out = html;
-  for (const m of found) {
-    const full = m[0];
-    const prefix = m[1];
-    const src = m[2];
-    const suffix = m[3];
-    if (!src || isCsdnHosted(src)) continue;
-    if (!(src.startsWith("data:image/") || /^https?:\/\//i.test(src))) continue;
-
-    let cdn = cache.get(src);
-    if (!cdn) {
-      try {
-        cdn = await uploadImageSrc(src);
-        cache.set(src, cdn);
-      } catch (err) {
-        console.warn("[linggo-ext] csdn html image", src.slice(0, 48), err);
-        continue;
-      }
-    }
-    out = out.replace(full, `${prefix}${cdn}${suffix}`);
-  }
-  return out;
-}
-
-function isCsdnHosted(src) {
-  return /csdnimg\.cn|csdn\.net|myhuaweicloud\.com/i.test(src);
-}
-
-async function uploadImageSrc(src) {
-  let blob;
-  let ext = "png";
-  if (src.startsWith("data:image/")) {
-    blob = await fetch(src).then((r) => r.blob());
-    const m = src.match(/^data:image\/([a-z0-9+.-]+);/i);
-    if (m) ext = normalizeExt(m[1]);
-  } else {
-    const r = await fetch(src, { credentials: "omit" });
-    if (!r.ok) throw new Error(`fetch image ${r.status}`);
-    blob = await r.blob();
-    const pathExt = src.split("?")[0]?.split(".").pop()?.toLowerCase();
-    if (pathExt) ext = normalizeExt(pathExt);
-  }
-
-  const apiPath = "/resource-api/v1/image/direct/upload/signature";
-  const headers = await signCsdnRequest(apiPath, "POST");
-  const sigRes = await fetch(`https://bizapi.csdn.net${apiPath}`, {
-    method: "POST",
-    credentials: "include",
-    headers,
-    body: JSON.stringify({
-      imageTemplate: "",
-      appName: "direct_blog_markdown",
-      imageSuffix: ext,
-    }),
-  });
-  const sigJson = await sigRes.json();
-  if (Number(sigJson?.code) !== 200 || !sigJson?.data) {
-    throw new Error(sigJson?.msg || sigJson?.message || "csdn upload signature failed");
-  }
-
-  const uploadData = sigJson.data;
-  const customParam = uploadData.customParam || {};
-  const form = new FormData();
-  form.append("key", uploadData.filePath);
-  form.append("policy", uploadData.policy);
-  form.append("signature", uploadData.signature);
-  form.append("callbackBody", uploadData.callbackBody);
-  form.append("callbackBodyType", uploadData.callbackBodyType);
-  form.append("callbackUrl", uploadData.callbackUrl);
-  form.append("AccessKeyId", uploadData.accessId);
-  form.append("x:rtype", customParam.rtype ?? "");
-  form.append("x:filePath", customParam.filePath ?? "");
-  form.append("x:isAudit", String(customParam.isAudit ?? ""));
-  form.append("x:x-image-app", customParam["x-image-app"] ?? "");
-  form.append("x:type", customParam.type ?? "");
-  form.append("x:x-image-suffix", customParam["x-image-suffix"] ?? ext);
-  form.append("x:username", customParam.username ?? "");
-  form.append("file", blob, `image.${ext}`);
-
-  const obsRes = await fetch(uploadData.host, { method: "POST", body: form });
-  const obsJson = await obsRes.json();
-  const imageUrl = obsJson?.data?.imageUrl;
-  if (Number(obsJson?.code) !== 200 || !imageUrl) {
-    throw new Error(obsJson?.msg || obsJson?.message || "csdn OBS upload failed");
-  }
-  return String(imageUrl);
-}
-
-function normalizeExt(raw) {
-  const e = String(raw || "png")
-    .toLowerCase()
-    .replace("jpeg", "jpg")
-    .replace("svg+xml", "svg");
-  return ["jpg", "jpeg", "png", "gif", "webp"].includes(e) ? (e === "jpeg" ? "jpg" : e) : "png";
 }

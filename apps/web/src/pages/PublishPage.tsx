@@ -210,7 +210,16 @@ export function PublishPage() {
                               {l.rawStatus} · {formatDateTime(l.updatedAt)}
                             </span>
                             {l.error && (
-                              <span className="basis-full text-xs text-danger">{l.error}</span>
+                              <span
+                                className={cn(
+                                  "basis-full text-xs",
+                                  l.status === "success" && String(l.error).startsWith("提示：")
+                                    ? "text-muted"
+                                    : "text-danger",
+                                )}
+                              >
+                                {l.error}
+                              </span>
                             )}
                             <span className="ml-auto flex items-center gap-2">
                               {(l.status === "failed" ||

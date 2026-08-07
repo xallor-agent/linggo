@@ -125,6 +125,48 @@ export async function apiDeleteProject(projectId: string): Promise<void> {
   await request<{ ok: boolean }>(`/api/projects/${projectId}`, { method: "DELETE" });
 }
 
+export type PlatformTarget = {
+  id: string;
+  projectId: string;
+  platform: string;
+  containerKind: string;
+  remoteId: string;
+  remoteName: string | null;
+  updatedAt: string;
+};
+
+export async function apiListProjectPlatformTargets(
+  projectId: string,
+): Promise<PlatformTarget[]> {
+  const data = await request<{ items: PlatformTarget[] }>(
+    `/api/projects/${projectId}/platform-targets`,
+  );
+  return data.items ?? [];
+}
+
+/** Empty remoteId clears the binding. */
+export async function apiUpsertProjectPlatformTarget(input: {
+  projectId: string;
+  platform: string;
+  containerKind: string;
+  remoteId: string;
+  remoteName?: string | null;
+}): Promise<PlatformTarget | null> {
+  const data = await request<{ item: PlatformTarget | null }>(
+    `/api/projects/${input.projectId}/platform-targets`,
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        platform: input.platform,
+        containerKind: input.containerKind,
+        remoteId: input.remoteId,
+        remoteName: input.remoteName,
+      }),
+    },
+  );
+  return data.item ?? null;
+}
+
 export async function apiCreateContent(input: {
   projectId: string;
   title?: string;

@@ -68,6 +68,12 @@ import {
   type LibraryStageAction,
   type ReorderScope,
 } from "./library.js";
+import {
+  deleteProjectPlatformTarget,
+  listProjectPlatformTargets,
+  upsertProjectPlatformTarget,
+  type ProjectPlatformTarget,
+} from "./project-platform-targets.js";
 
 export class ApplicationService {
   readonly domainEvents = new EventBus<DomainEvent>();
@@ -241,6 +247,8 @@ export class ApplicationService {
     draftUrl?: string;
     published?: boolean;
     error?: string;
+    note?: string;
+    warnings?: string[];
   }): Promise<void> {
     return completeExtensionJob(this, input);
   }
@@ -325,6 +333,30 @@ export class ApplicationService {
 
   async deleteProject(input: { projectId: string; tenantId?: string }) {
     return deleteProject(this, input);
+  }
+
+  async listProjectPlatformTargets(input: { projectId: string; tenantId?: string }) {
+    return listProjectPlatformTargets(this.db, input);
+  }
+
+  async upsertProjectPlatformTarget(input: {
+    projectId: string;
+    platform: string;
+    containerKind: string;
+    remoteId: string;
+    remoteName?: string | null;
+    tenantId?: string;
+  }): Promise<ProjectPlatformTarget | null> {
+    return upsertProjectPlatformTarget(this, input);
+  }
+
+  async deleteProjectPlatformTarget(input: {
+    projectId: string;
+    platform: string;
+    containerKind: string;
+    tenantId?: string;
+  }): Promise<void> {
+    return deleteProjectPlatformTarget(this, input);
   }
 
   async listLibraryContents(input?: {

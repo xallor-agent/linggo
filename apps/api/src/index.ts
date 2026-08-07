@@ -70,6 +70,8 @@ app.post("/api/extension/complete", async (c) => {
       draftUrl?: string;
       published?: boolean;
       error?: string;
+      note?: string;
+      warnings?: string[];
     }>();
     await appSvc.completeExtensionJob(body);
     return c.json({ ok: true });

@@ -46,6 +46,8 @@ Plan（架构蓝图）描述 **Target**。本文件记录 **Status**。
 |----|--------|----------------|
 | **R1** 微信公众号 **真实**草稿 | **pending** | 真 `draft/add` + 素材；`PublishJob=drafted` |
 | **R2** BestEffort **真实**草稿 | **in progress** | 知乎扩展路径 `drafted`；图床未做 |
+| **R2a** 平台运行时合同 | **done (0.7.20)** | Act on + S3/S2/S7/S8/S5a；S5b→taxonomy；见 [`plans/platform-adapter-runtime.md`](./plans/platform-adapter-runtime.md) §9 |
+| **R2b** 掘金 BestEffort 对齐 | **in progress (0.7.22)** | J1–J3 已落地（结构/Transport/`juejin-imagex`）；待人工 J5 + taxonomy T2 |
 | R3 更多平台 | pending | 每平台真实草稿 Exit + 责任声明 |
 | M3a/b 多租户/计费 | later | 排在 R1 / E1 主路径可用之后 |
 

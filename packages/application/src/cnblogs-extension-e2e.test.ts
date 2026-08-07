@@ -48,6 +48,11 @@ test("cnblogs e2e: claim payload is markdown draft (assistant receive contract)"
   const job = await enqueueAndClaim(svc);
 
   assert.equal(job.deliveryMode, "draft");
+  assert.match(
+    String(job.clientDeliveryKey),
+    new RegExp(`^${job.jobId}:\\d+$`),
+    "clientDeliveryKey must be jobId:attempts",
+  );
   assert.equal(job.title, "从 CUDA 到 MUSA");
   assert.equal(job.contentHtml, "", "cnblogs claim uses markdown, not HTML");
   assert.ok(
@@ -58,6 +63,50 @@ test("cnblogs e2e: claim payload is markdown draft (assistant receive contract)"
     !String(job.contentMarkdown || "").startsWith("# 从 CUDA"),
     "leading H1 should be stripped for cnblogs body",
   );
+});
+
+test("cnblogs e2e: global publish setting degrades to draft on claim", async () => {
+  const svc = tempSvc();
+  await svc.ensureDefaultTenant();
+  svc.updateSettings({ bestEffortDelivery: "publish" });
+  const project = await svc.createProject({ name: "降级联调" });
+  const content = await svc.createLibraryContent({
+    projectId: project.id,
+    title: "降级稿",
+    bodyMarkdown: "正文",
+  });
+  await svc.publishFromLibrary({
+    contentId: content.id,
+    platforms: ["cnblogs"],
+    actor: "e2e",
+  });
+  const claimed = await svc.claimExtensionJobs(5);
+  const job = claimed.find((j) => j.platform === "cnblogs");
+  assert.ok(job);
+  assert.equal(job.deliveryMode, "draft", "draft-only platforms must not receive publish mode");
+  assert.equal(job.degradedFromPublish, true);
+  assert.match(String(job.deliveryNote || ""), /仅支持草稿/);
+});
+
+test("cnblogs e2e: complete note stored as soft tip (not failure)", async () => {
+  const svc = tempSvc();
+  const job = await enqueueAndClaim(svc);
+  await svc.completeExtensionJob({
+    jobId: job.jobId,
+    outboxId: job.outboxId,
+    ok: true,
+    externalId: "424243",
+    draftUrl: "https://i.cnblogs.com/articles/edit;postId=424243",
+    published: false,
+    note: "博客园当前仅支持草稿，已改为发送到编辑区（未直发）",
+  });
+  const row = svc.db.get<{ status: string; error: string | null }>(
+    "SELECT status, error FROM publish_jobs WHERE id = ? LIMIT 1",
+    [job.jobId],
+  );
+  assert.equal(row?.status, "drafted");
+  assert.match(String(row?.error || ""), /^提示：/);
+  assert.match(String(row?.error || ""), /仅支持草稿/);
 });
 
 test("cnblogs e2e: platform failure text is exactly extension complete error (SoT)", async () => {

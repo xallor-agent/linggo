@@ -261,7 +261,9 @@ export async function retryPublishJob(svc: ApplicationService, jobId: string): P
   } else if (st !== "pending") {
     throw new Error(`cannot retry job in status ${st}; wait or mark failed first`);
   }
-  svc.db.run("UPDATE publish_jobs SET error = NULL, attempts = 0, updated_at = ? WHERE id = ?", [
+  // Keep attempts (do not reset to 0): SW delivery-guard key is jobId:attempts;
+  // zeroing would collide with the previous successful deliver key on 重新推送.
+  svc.db.run("UPDATE publish_jobs SET error = NULL, updated_at = ? WHERE id = ?", [
     now(),
     jobId,
   ]);
