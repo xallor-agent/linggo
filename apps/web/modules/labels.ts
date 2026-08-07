@@ -37,6 +37,8 @@ export const PLATFORM_LABEL: Record<string, string> = {
   toutiao: "头条",
   juejin: "掘金",
   jianshu: "简书",
+  cnblogs: "博客园",
+  xiaohongshu: "小红书",
   stub: "通用预览",
 };
 

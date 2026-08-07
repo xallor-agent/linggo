@@ -83,7 +83,7 @@ export function SettingsPage() {
         <section className="mb-8">
           <h2 className="mb-2 text-sm font-semibold text-ink">BestEffort 投递方式</h2>
           <p className="mb-3 text-sm text-muted">
-            知乎等需浏览器扩展的平台：设置决定扩展认领任务后的行为。
+            知乎 / CSDN / 掘金等：设置决定扩展认领后的行为。简书社区驱动仅支持「发送到编辑区」。
           </p>
           <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
             <button

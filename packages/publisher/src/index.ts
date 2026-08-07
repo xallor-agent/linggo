@@ -11,6 +11,11 @@ import {
   type SupportTier,
 } from "@linggo/core";
 import { ZhihuExtensionOnlyPublisher } from "./zhihu.js";
+import { CsdnExtensionOnlyPublisher } from "./csdn.js";
+import { JuejinExtensionOnlyPublisher } from "./juejin.js";
+import { JianshuExtensionOnlyPublisher } from "./jianshu.js";
+import { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
+import { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
 
 abstract class BasePublisher implements Publisher, PublisherCapabilities {
   abstract readonly platform: PlatformId;
@@ -252,8 +257,22 @@ export class WechatOaPublisher extends BasePublisher {
 
 export { ZhihuExtensionOnlyPublisher as ZhihuRunnerPublisher } from "./zhihu.js";
 export { ZhihuExtensionOnlyPublisher } from "./zhihu.js";
+export { CsdnExtensionOnlyPublisher } from "./csdn.js";
+export { JuejinExtensionOnlyPublisher } from "./juejin.js";
+export { JianshuExtensionOnlyPublisher } from "./jianshu.js";
+export { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
+export { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
 
-export const PLATFORM_IDS: PlatformId[] = ["stub", "wechat_oa", "zhihu"];
+export const PLATFORM_IDS: PlatformId[] = [
+  "stub",
+  "wechat_oa",
+  "zhihu",
+  "csdn",
+  "juejin",
+  "jianshu",
+  "cnblogs",
+  "xiaohongshu",
+];
 
 export function getPublisher(platform: PlatformId): Publisher {
   switch (platform) {
@@ -263,6 +282,16 @@ export function getPublisher(platform: PlatformId): Publisher {
       return new WechatOaPublisher();
     case "zhihu":
       return new ZhihuExtensionOnlyPublisher();
+    case "csdn":
+      return new CsdnExtensionOnlyPublisher();
+    case "juejin":
+      return new JuejinExtensionOnlyPublisher();
+    case "jianshu":
+      return new JianshuExtensionOnlyPublisher();
+    case "cnblogs":
+      return new CnblogsExtensionOnlyPublisher();
+    case "xiaohongshu":
+      return new XiaohongshuExtensionOnlyPublisher();
     default:
       throw new Error(`Unsupported platform: ${platform}`);
   }

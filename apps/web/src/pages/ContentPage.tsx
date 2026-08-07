@@ -380,7 +380,8 @@ export function ContentPage() {
   function startRename(id: string, title: string) {
     setRenamingId(id);
     setRenameOriginal(title);
-    setRenameValue(title);
+    // Keep input empty so the original title shows as gray placeholder background.
+    setRenameValue("");
   }
 
   function cancelRename() {
@@ -398,9 +399,13 @@ export function ContentPage() {
     if (renameComposingRef.current) return;
     if (!renamingId) return;
     const id = renamingId;
-    const value = renameValue;
+    const original = renameOriginal;
+    const value = renameValue.trim();
     setRenamingId(null);
+    setRenameValue("");
     setRenameOriginal("");
+    // No typed text → restore original (do not call API; empty would become「未命名内容」).
+    if (!value || value === original.trim()) return;
     await renameContent(id, value);
   }
 
@@ -578,8 +583,8 @@ export function ContentPage() {
                 : "暂无内容。点击「新建」开始写作，或使用「本地」/ 拖放导入 Markdown。"}
             </p>
           ) : (
-            <div className="overflow-hidden">
-              <table className="w-full text-sm">
+            <div className="min-w-0 overflow-hidden">
+              <table className="w-full table-fixed text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-muted">
                     <th className="w-10 px-3 py-2">
@@ -589,14 +594,14 @@ export function ContentPage() {
                         aria-label="全选"
                       />
                     </th>
-                    <th className="px-3 py-2 font-medium">标题</th>
-                    <th className="hidden px-3 py-2 font-medium sm:table-cell">来源</th>
-                    <th className="px-3 py-2 font-medium">阶段</th>
+                    <th className="min-w-0 px-3 py-2 font-medium">标题</th>
+                    <th className="hidden w-14 px-3 py-2 font-medium sm:table-cell">来源</th>
+                    <th className="w-16 px-3 py-2 font-medium">阶段</th>
                     {showProjectCol && (
-                      <th className="hidden px-3 py-2 font-medium md:table-cell">项目</th>
+                      <th className="hidden w-24 px-3 py-2 font-medium md:table-cell">项目</th>
                     )}
-                    <th className="hidden px-3 py-2 font-medium lg:table-cell">更新</th>
-                    <th className="w-52 px-3 py-2" />
+                    <th className="hidden w-28 px-3 py-2 font-medium lg:table-cell">更新</th>
+                    <th className="w-44 px-3 py-2 sm:w-52" />
                   </tr>
                 </thead>
                 <tbody>
@@ -615,15 +620,17 @@ export function ContentPage() {
                           aria-label="选择"
                         />
                       </td>
-                      <td className="max-w-[16rem] px-3 py-2.5">
+                      <td className="min-w-0 overflow-hidden px-3 py-2.5">
                         {renamingId === c.id ? (
-                          <div className="relative max-w-full">
-                            <span
-                              className="pointer-events-none absolute inset-0 truncate font-medium text-muted"
-                              aria-hidden
-                            >
-                              {renameOriginal}
-                            </span>
+                          <div className="relative min-w-0 max-w-full overflow-hidden">
+                            {!renameValue && (
+                              <span
+                                className="pointer-events-none absolute inset-0 truncate font-medium text-muted"
+                                aria-hidden
+                              >
+                                {renameOriginal}
+                              </span>
+                            )}
                             <input
                               autoFocus
                               value={renameValue}
@@ -634,11 +641,6 @@ export function ContentPage() {
                               onCompositionEnd={(e) => {
                                 renameComposingRef.current = false;
                                 setRenameValue(e.currentTarget.value);
-                              }}
-                              onFocus={(e) => {
-                                const el = e.currentTarget;
-                                const len = el.value.length;
-                                requestAnimationFrame(() => el.setSelectionRange(len, len));
                               }}
                               onBlur={() => void finishRename()}
                               onKeyDown={(e) => {
@@ -652,28 +654,26 @@ export function ContentPage() {
                                   cancelRename();
                                 }
                               }}
-                              className={cn(
-                                "relative w-full truncate bg-transparent p-0 font-medium outline-none caret-[var(--color-ink)]",
-                                renameValue === renameOriginal ? "text-transparent" : "text-ink",
-                              )}
+                              className="relative w-full min-w-0 truncate bg-transparent p-0 font-medium text-ink outline-none caret-[var(--color-ink)]"
                               aria-label="重命名"
+                              placeholder=""
                             />
                           </div>
                         ) : (
                           <button
                             type="button"
-                            className="truncate text-left font-medium hover:opacity-70"
-                            title="点击编辑标题；打开请用右侧「编辑」"
+                            className="block w-full min-w-0 truncate text-left font-medium hover:opacity-70"
+                            title={`${c.title}（点击改标题；打开请用右侧「编辑」）`}
                             onClick={() => startRename(c.id, c.title)}
                           >
                             {c.title}
                           </button>
                         )}
                       </td>
-                      <td className="hidden px-3 py-2.5 sm:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-2.5 sm:table-cell">
                         <span className="text-xs text-muted">{SOURCE_LABEL[c.source]}</span>
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className="whitespace-nowrap px-3 py-2.5">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <button
@@ -696,11 +696,11 @@ export function ContentPage() {
                         </DropdownMenu>
                       </td>
                       {showProjectCol && (
-                        <td className="hidden px-3 py-2.5 text-muted md:table-cell">
+                        <td className="hidden min-w-0 truncate whitespace-nowrap px-3 py-2.5 text-muted md:table-cell">
                           {projectName(state, c.projectId)}
                         </td>
                       )}
-                      <td className="hidden px-3 py-2.5 text-xs text-muted lg:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-2.5 text-xs text-muted lg:table-cell">
                         {formatDateTime(c.updatedAt)}
                       </td>
                       <td className="px-3 py-2.5">

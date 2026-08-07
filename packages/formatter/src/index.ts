@@ -11,7 +11,10 @@ import type { PlatformFormatter, PlatformId, RenderedPayload } from "@linggo/cor
 import { mdToHtml, prepareMarkdown } from "./shared/md.js";
 import { ZhihuFormatter, formatZhihuAsync } from "./platforms/zhihu/index.js";
 import { WechatOaFormatter, formatWechatAsync } from "./platforms/wechat/index.js";
-import { formatCsdnAsync } from "./platforms/csdn/index.js";
+import { CsdnFormatter, formatCsdnAsync } from "./platforms/csdn/index.js";
+import { JuejinFormatter, formatJuejinPublishAsync } from "./platforms/juejin/index.js";
+import { JianshuFormatter, formatJianshuPublishAsync } from "./platforms/jianshu/index.js";
+import { CnblogsFormatter, formatCnblogsPublishAsync } from "./platforms/cnblogs/index.js";
 
 export { mdToHtml, prepareMarkdown, stripFrontmatter, stripWikilinks } from "./shared/md.js";
 export {
@@ -33,8 +36,23 @@ export {
 export {
   CsdnFormatter,
   formatCsdnAsync,
+  formatCsdnPublishAsync,
   prepareCsdnMarkdown,
 } from "./platforms/csdn/index.js";
+export {
+  JuejinFormatter,
+  formatJuejinPublishAsync,
+  prepareJuejinMarkdown,
+} from "./platforms/juejin/index.js";
+export {
+  JianshuFormatter,
+  formatJianshuPublishAsync,
+} from "./platforms/jianshu/index.js";
+export {
+  CnblogsFormatter,
+  formatCnblogsPublishAsync,
+  prepareCnblogsMarkdown,
+} from "./platforms/cnblogs/index.js";
 
 export class StubFormatter implements PlatformFormatter {
   readonly platform: PlatformId = "stub";
@@ -55,12 +73,32 @@ export function getFormatter(platform: PlatformId): PlatformFormatter {
       return new WechatOaFormatter();
     case "zhihu":
       return new ZhihuFormatter();
+    case "csdn":
+      return new CsdnFormatter();
+    case "juejin":
+      return new JuejinFormatter();
+    case "jianshu":
+      return new JianshuFormatter();
+    case "cnblogs":
+      return new CnblogsFormatter();
+    case "xiaohongshu":
+      // Preview-only until long-note deliver is wired.
+      return {
+        platform: "xiaohongshu",
+        format(input: { title: string; bodyMarkdown: string }): RenderedPayload {
+          return {
+            title: input.title,
+            body: prepareMarkdown(input.bodyMarkdown, { dropLeadingH1: true }),
+            contentType: "markdown",
+          };
+        },
+      };
     default:
       throw new Error(`No formatter for ${platform}`);
   }
 }
 
-export type PreviewPlatformId = PlatformId | "csdn" | "juejin" | "jianshu" | "toutiao";
+export type PreviewPlatformId = PlatformId | "toutiao";
 
 /**
  * Workspace preview: platform-specific body HTML.
@@ -84,6 +122,23 @@ export async function renderPlatformBody(
   if (platform === "csdn") {
     const payload = await formatCsdnAsync(input);
     return { html: payload.body, contentType: "html", adapter: "csdn" };
+  }
+
+  if (platform === "juejin") {
+    const payload = await formatJuejinPublishAsync(input);
+    const html = await formatNativePreviewHtml(payload.markdown);
+    return { html, contentType: "html", adapter: "juejin" };
+  }
+
+  if (platform === "jianshu") {
+    const payload = await formatJianshuPublishAsync(input);
+    return { html: payload.html, contentType: "html", adapter: "jianshu" };
+  }
+
+  if (platform === "cnblogs") {
+    const payload = await formatCnblogsPublishAsync(input);
+    const html = await formatNativePreviewHtml(payload.markdown);
+    return { html, contentType: "html", adapter: "cnblogs" };
   }
 
   // Native MD preview (stub / unknown): GFM + diagrams, no platform reshape.

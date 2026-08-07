@@ -18,6 +18,8 @@ const sharedEnv = {
   LINGGO_INGEST_ROOTS: process.env.LINGGO_INGEST_ROOTS ?? root,
 };
 
+let shuttingDown = false;
+
 function run(label, script, extraEnv = {}) {
   console.log(`[dev] starting ${label}`);
   const child = spawn("pnpm", ["run", script], {
@@ -28,6 +30,11 @@ function run(label, script, extraEnv = {}) {
   });
   child.on("exit", (code, signal) => {
     console.log(`[dev] ${label} exited code=${code} signal=${signal}`);
+    // API death leaves Vite UI "looking fine" while extension Failed to fetch — restart.
+    if (!shuttingDown && label === "api") {
+      console.warn("[dev] api died — restarting in 1s (keep :3000 up for extension)");
+      setTimeout(() => run("api", "dev:api"), 1000);
+    }
   });
   children.push(child);
 }
@@ -51,6 +58,7 @@ linggo daily stack
 `);
 
 function shutdown() {
+  shuttingDown = true;
   for (const child of children) {
     try {
       child.kill("SIGTERM");

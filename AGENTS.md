@@ -121,7 +121,11 @@
 | `packages/formatter` | `pnpm --filter @linggo/formatter build`（及必要 test） |
 | `packages/application` / `domain` / `db` / `queue` 等被 Vite embedded-api 加载的包 | 对应 `pnpm --filter <pkg> build` |
 | 上述任一 + 本地 `pnpm dev` / Vite `:5173` 在跑 | **重启 Vite**（停掉占用 5173 的进程，再 `pnpm --filter @linggo/web dev` 或仓库约定的 `pnpm dev`） |
-| `apps/extension` | 提醒用户在 `chrome://extensions` **重新加载**扩展（扩展无本机 rebuild 热更）；若本轮同时改了 API/formatter，仍须先完成上表 rebuild+Vite 重启 |
+| `apps/extension` | 跑 `pnpm --filter @linggo/extension test`；提醒用户在 `chrome://extensions` **重新加载**扩展（扩展无本机 rebuild 热更）；若本轮同时改了 API/formatter，仍须先完成上表 rebuild+Vite 重启 |
+
+## 扩展平台管理（Agent）
+
+平台适配器唯一注册表：`apps/extension/platforms/registry.js`。新增平台按 [`apps/extension/AGENTS.md`](apps/extension/AGENTS.md) 检查清单：适配器文件 → 注册 → `manifest` host_permissions → bump version → **跑 extension test** → 提醒用户重载扩展。勿在 `popup.js` 硬编码平台列表。块注释里禁止写字面量 `*/*`（会弄挂 SW）。
 
 - 浏览器硬刷新 **不能**替代 Vite 重启（embedded-api 启动时 load 一次）。
 - 收尾完成后在回复里用一句话写明已执行的命令（例如「已 rebuild formatter 并重启 5173」），便于核对。
@@ -129,6 +133,31 @@
 ### 自检
 
 若用户接下来要在知乎/发布中心验证，问自己：当前 5173 进程是否已加载**本轮**的 dist？若不确定，先重启再回答「可以验」。
+
+## BestEffort：扩展是状态 SoT；禁假绿测例（2026-08）
+
+**教训（2026-08 博客园联调）：**
+
+1. 侧栏读昵称标「可用」，写接口却返回「您没有开通博客」→ 扩展绿灯、发布中心红字；用户要求检测与短提示在扩展完成，平台只消费扩展回报。
+2. 代理多次**自造**社区没有的预检（`api/user`「写会话未就绪」），又用 SPA 壳 / **空标题**探测，把「标题不能为空」误判成已开通 → 假「可用」。单测 mock 理想路径，**未锁 live fixture**，绿测掩护回归。
+3. 已识别的业务 `errors[]` 被包装成「HTTP 403 / DNR Origin/XSRF」技术话术；账号未开通本是业务事实，却被当成传输层玄学反复改。
+4. 根因确认是账号侧时仍大面积改适配器，范围失控。
+
+### 必须遵守
+
+- **职责切分**：浏览器登录 / 未开通博客 / 去登录·去开通 → **扩展** `checkAuth` + 侧栏；Linggo 发布中心只展示 `complete` 的 `error`（可产品向润色），**禁止**再实现第二套登录/开通判定或猜 CSRF。
+- **三问分开**：登录 / 写门禁 / 投递结果 — 勿压成一个 `ok`。draft 平台「可用」= 登录且写门禁过；未知 4xx / 无 XSRF ≠ 可用；写 401→需登录；DNR 失效→需重载扩展；未确认用「打开后台」不是「去开通」。
+- **控制流跟社区**：先读 `references/` 真实顺序再 clean-room；禁止发明预检（含 deliver 路径打 `api/user`）。写探测与 deliver 共用写客户端/判定函数。
+- **每个用户可见状态 / 每次修 bug 都要有测例**：live fixture + UI 映射；禁止「任意 4xx=成功」或 `hits >= 0` 空断言；e2e 锁**当前**产品错误句。
+- **文案**：先解析 `errors[]`，产品短句 + 行动；禁止业务错误套 DNR/XSRF 外壳。
+- **范围**：根因是账号/业务配置时，只做检测呈现与必要文案；结构债按扩展 AGENTS 改，勿借机无关发散。
+- **验收**：桥版本号 = 本轮扩展 `VERSION`（用户已重载）；侧栏状态与已知业务事实一致。
+
+细则与检查清单：[`apps/extension/AGENTS.md`](apps/extension/AGENTS.md)「BestEffort 状态与探测」。
+
+### 自检
+
+发布中心失败而侧栏仍「可用」时：先问扩展探测是否与写接口同一门闸、对应 fixture 测例是否存在——不要先改 API 白名单或猜网络。
 
 ## 文档索引
 

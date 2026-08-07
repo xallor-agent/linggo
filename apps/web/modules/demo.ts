@@ -32,7 +32,10 @@ export function seedPlatforms(): PublishPlatform[] {
   return [
     { id: "wechat_oa", name: "微信公众号", tier: "official", connected: true },
     { id: "zhihu", name: "知乎", tier: "best_effort", connected: true },
-    { id: "csdn", name: "CSDN", tier: "planned", connected: false },
+    { id: "csdn", name: "CSDN", tier: "best_effort", connected: false },
+    { id: "juejin", name: "掘金", tier: "best_effort", connected: false },
+    { id: "jianshu", name: "简书", tier: "best_effort", connected: false },
+    { id: "xiaohongshu", name: "小红书", tier: "best_effort", connected: false },
     { id: "toutiao", name: "头条", tier: "planned", connected: false },
     { id: "juejin", name: "掘金", tier: "planned", connected: false },
     { id: "jianshu", name: "简书", tier: "planned", connected: false },

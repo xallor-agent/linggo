@@ -1,6 +1,10 @@
 import type { ApplicationService, LibraryContent } from "@linggo/application";
+import type { PlatformId } from "@linggo/core";
+import { PLATFORM_IDS } from "@linggo/publisher";
 import { Hono } from "hono";
 import { assertInsideRoots, ingestRoots } from "./ingest-roots.js";
+
+const PUBLISHABLE = new Set<string>(PLATFORM_IDS);
 
 function jsonContent(item: LibraryContent) {
   return {
@@ -183,12 +187,13 @@ export function createLibraryRoutes(appSvc: ApplicationService): Hono {
         bodyMarkdown?: string;
       }>();
       const platforms = Array.isArray(body.platforms)
-        ? body.platforms.filter((p): p is "zhihu" | "wechat_oa" | "stub" =>
-            p === "zhihu" || p === "wechat_oa" || p === "stub",
-          )
+        ? body.platforms.filter((p): p is PlatformId => PUBLISHABLE.has(p))
         : [];
       if (!platforms.length) {
-        return c.json({ error: "platforms required (zhihu / wechat_oa / stub)" }, 400);
+        return c.json(
+          { error: `platforms required (${PLATFORM_IDS.join(" / ")})` },
+          400,
+        );
       }
       const result = await appSvc.publishFromLibrary({
         contentId: c.req.param("id"),

@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import type { PlatformId } from "@linggo/core";
 import type { NoteVersionRow, PlatformPostRow, PublishJobRow } from "@linggo/db";
-import { formatZhihuAsync, getFormatter } from "@linggo/formatter";
+import {
+  formatCnblogsPublishAsync,
+  formatCsdnPublishAsync,
+  formatJianshuPublishAsync,
+  formatJuejinPublishAsync,
+  formatZhihuAsync,
+  getFormatter,
+} from "@linggo/formatter";
 import { rewriteMarkdownImages, assetRowsToDataUriMapping } from "@linggo/formatter/assets";
 import { getPublisher } from "@linggo/publisher";
 import type { ApplicationService } from "./application-service.js";
@@ -15,6 +22,8 @@ export type ExtensionClaimedJob = {
   platform: PlatformId;
   title: string;
   contentHtml: string;
+  /** CSDN saveArticle.markdowncontent (Zhihu ignores). */
+  contentMarkdown?: string;
   /** draft = 只写编辑区/草稿；publish = 直接上线 */
   deliveryMode: BestEffortDelivery;
 };
@@ -164,6 +173,7 @@ export async function claimExtensionJobs(
         platform: job.platform as PlatformId,
         title: prepared.title,
         contentHtml: prepared.contentHtml,
+        contentMarkdown: prepared.contentMarkdown,
         deliveryMode,
       });
     } catch (err) {
@@ -191,7 +201,7 @@ export async function claimExtensionJobs(
 async function prepareBestEffortPayload(
   svc: ApplicationService,
   job: PublishJobRow,
-): Promise<{ title: string; contentHtml: string }> {
+): Promise<{ title: string; contentHtml: string; contentMarkdown?: string }> {
   const version = svc.db.get<NoteVersionRow>("SELECT * FROM note_versions WHERE id = ? LIMIT 1", [
     job.note_version_id,
   ]);
@@ -199,16 +209,51 @@ async function prepareBestEffortPayload(
 
   const platform = job.platform as PlatformId;
   const assetRows = listAssetsForVersion(svc.db, version.id);
-  // Prefer data URIs (not bare local_path) so the extension can upload to Zhihu CDN.
+  // Prefer data URIs (not bare local_path) so the extension can upload to platform CDN.
   const mapping = await assetRowsToDataUriMapping(assetRows);
   const bodyMarkdown = Object.keys(mapping).length
     ? rewriteMarkdownImages(version.body_markdown, mapping)
     : version.body_markdown;
 
-  const payload =
-    platform === "zhihu"
-      ? await formatZhihuAsync({ title: version.title, bodyMarkdown })
-      : getFormatter(platform).format({ title: version.title, bodyMarkdown });
+  if (platform === "zhihu") {
+    const payload = await formatZhihuAsync({ title: version.title, bodyMarkdown });
+    return { title: payload.title, contentHtml: payload.body };
+  }
+
+  if (platform === "csdn") {
+    // Community: markdowncontent + rendered HTML content for saveArticle.
+    const payload = await formatCsdnPublishAsync({ title: version.title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: payload.html,
+      contentMarkdown: payload.markdown,
+    };
+  }
+
+  if (platform === "juejin") {
+    const payload = await formatJuejinPublishAsync({ title: version.title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: "",
+      contentMarkdown: payload.markdown,
+    };
+  }
+
+  if (platform === "jianshu") {
+    const payload = await formatJianshuPublishAsync({ title: version.title, bodyMarkdown });
+    return { title: payload.title, contentHtml: payload.html };
+  }
+
+  if (platform === "cnblogs") {
+    const payload = await formatCnblogsPublishAsync({ title: version.title, bodyMarkdown });
+    return {
+      title: payload.title,
+      contentHtml: "",
+      contentMarkdown: payload.markdown,
+    };
+  }
+
+  const payload = getFormatter(platform).format({ title: version.title, bodyMarkdown });
   const contentHtml =
     payload.contentType === "html"
       ? payload.body

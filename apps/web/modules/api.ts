@@ -248,6 +248,10 @@ export async function saveContentRemote(item: ContentItem): Promise<void> {
 export async function fetchExtensionStatus(): Promise<string> {
   try {
     const res = await fetch(`${API_BASE}/api/extension/status`);
+    if (!res.ok) {
+      // Vite can stay up while proxied API :3000 is dead — do not fake「桥已连接」.
+      return `API 异常 HTTP ${res.status} · 请确认 pnpm dev 的 api:3000`;
+    }
     const data = (await res.json()) as { connected: boolean; meta?: { version?: string } };
     return data.connected
       ? `桥已连接${data.meta?.version ? ` v${data.meta.version}` : ""}`
@@ -276,7 +280,13 @@ export async function apiUpdateSettings(
   });
 }
 
-export type PublishablePlatform = "zhihu" | "wechat_oa" | "stub";
+export type PublishablePlatform =
+  | "zhihu"
+  | "csdn"
+  | "juejin"
+  | "jianshu"
+  | "wechat_oa"
+  | "stub";
 
 export async function apiPublishContent(
   contentId: string,

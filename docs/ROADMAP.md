@@ -34,6 +34,12 @@ Plan（架构蓝图）描述 **Target**。本文件记录 **Status**。
 | **A1** 统计仪表 | **pending** | 只读聚合 API + 发布中心展示 |
 | **C1** Linggo MCP | **pending** | Agent 经 MCP 调库/阶段/入队/统计（与站内 AI 并行） |
 
+## 落点映射（项目 → 平台专栏/分类/文集）
+
+| ID | Status | 说明 |
+|----|--------|------|
+| **T\*** 项目↔平台 taxonomy | **plan only** | 调研与阶段、**未摸清项**见 [`plans/project-platform-taxonomy.md`](./plans/project-platform-taxonomy.md)；未开工 |
+
 ## 真发里程碑（投递执行层）
 
 | ID | Status | Exit Criteria |

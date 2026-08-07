@@ -87,6 +87,26 @@ test("HTTP library: missing projectId rejected", async () => {
   assert.equal(res.status, 400);
 });
 
+test("HTTP library: publish accepts cnblogs (extension BestEffort)", async () => {
+  const { svc, app } = tempApp();
+  await svc.ensureDefaultTenant();
+  const project = await svc.createProject({ name: "发博" });
+  const content = await svc.createLibraryContent({
+    projectId: project.id,
+    title: "博客园草稿",
+    bodyMarkdown: "# hi\n",
+  });
+
+  const res = await app.request(`/api/contents/${content.id}/publish`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ platforms: ["cnblogs"] }),
+  });
+  const data = await json<{ jobIds?: string[]; error?: string }>(res);
+  assert.equal(res.status, 200, data.error ?? JSON.stringify(data));
+  assert.ok((data.jobIds?.length ?? 0) >= 1, "expected at least one publish job");
+});
+
 test("HTTP library: batch import", async () => {
   const { svc, app } = tempApp();
   await svc.ensureDefaultTenant();

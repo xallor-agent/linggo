@@ -60,10 +60,12 @@ import { toast } from "./toast";
 const SEND_PLATFORMS: Array<{ id: PublishPlatformId; name: string; hint: string }> = [
   { id: "wechat_oa", name: "微信公众号", hint: "官方" },
   { id: "zhihu", name: "知乎", hint: "BestEffort" },
-  { id: "csdn", name: "CSDN", hint: "预览" },
+  { id: "csdn", name: "CSDN", hint: "BestEffort" },
+  { id: "juejin", name: "掘金", hint: "BestEffort" },
+  { id: "jianshu", name: "简书", hint: "BestEffort·草稿" },
+  { id: "cnblogs", name: "博客园", hint: "BestEffort·草稿" },
+  { id: "xiaohongshu", name: "小红书", hint: "可检登录" },
   { id: "toutiao", name: "头条", hint: "规划中" },
-  { id: "juejin", name: "掘金", hint: "规划中" },
-  { id: "jianshu", name: "简书", hint: "规划中" },
 ];
 
 export { SEND_PLATFORMS };
@@ -670,12 +672,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return;
         }
         const supported = platformIds.filter(
-          (p): p is "zhihu" | "wechat_oa" | "stub" =>
-            p === "zhihu" || p === "wechat_oa" || p === "stub",
+          (p): p is
+            | "zhihu"
+            | "csdn"
+            | "juejin"
+            | "jianshu"
+            | "cnblogs"
+            | "wechat_oa"
+            | "stub" =>
+            p === "zhihu" ||
+            p === "csdn" ||
+            p === "juejin" ||
+            p === "jianshu" ||
+            p === "cnblogs" ||
+            p === "wechat_oa" ||
+            p === "stub",
         );
-        const skipped = platformIds.filter((p) => !supported.includes(p as "zhihu"));
+        const skipped = platformIds.filter(
+          (p) =>
+            !supported.includes(
+              p as
+                | "zhihu"
+                | "csdn"
+                | "juejin"
+                | "jianshu"
+                | "cnblogs"
+                | "wechat_oa"
+                | "stub",
+            ),
+        );
         if (!supported.length) {
-          toast("所选平台尚未接入投递（可先预览；投递请选知乎/微信）");
+          toast("所选平台尚未接入投递（小红书目前仅扩展侧登录检测）");
           return;
         }
         if (skipped.length) {
@@ -718,14 +745,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         persistUi();
 
-        if (supported.includes("zhihu")) {
+        const needsExtension = supported.some(
+          (p) =>
+            p === "zhihu" ||
+            p === "csdn" ||
+            p === "juejin" ||
+            p === "jianshu" ||
+            p === "cnblogs",
+        );
+        if (needsExtension) {
           if (enqueuedCount === 0) {
             toast(
               "请求已受理，但没有新的待认领任务（可能服务端未热更新）。请重启 pnpm dev 后，在发布中心点「重新推送」。",
             );
           } else {
             toast(
-              `已入队 ${enqueuedCount} 个任务。请确认扩展在线；状态变为 pending 后扩展会认领写入知乎（不是点发送就立刻出现在知乎）。`,
+              `已入队 ${enqueuedCount} 个任务。请确认扩展在线；pending 后扩展会认领（不是点发送就立刻上线）。`,
             );
           }
         } else {

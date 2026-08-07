@@ -52,7 +52,13 @@ export class EncryptedCredentialStore implements CredentialStore {
   }
 }
 
-const BLOCKED_BEST_EFFORT = new Set(["ZHIHU_COOKIE", "XHS_COOKIE", "CSDN_COOKIE"]);
+const BLOCKED_BEST_EFFORT = new Set([
+  "ZHIHU_COOKIE",
+  "XHS_COOKIE",
+  "CSDN_COOKIE",
+  "CNBLOGS_COOKIE",
+  "JIANSHU_COOKIE",
+]);
 
 export function assertOfficialOnlyCredential(key: string): void {
   if (BLOCKED_BEST_EFFORT.has(key.toUpperCase())) {

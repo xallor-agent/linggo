@@ -74,6 +74,8 @@ export type PublishPlatformId =
   | "toutiao"
   | "juejin"
   | "jianshu"
+  | "cnblogs"
+  | "xiaohongshu"
   | "stub";
 
 export type PublishPlatform = {

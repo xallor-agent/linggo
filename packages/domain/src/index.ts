@@ -18,7 +18,15 @@ export type PublishJobStatus =
   /** Local dry-run / file scaffold — NOT a real platform draft. */
   | "simulated";
 
-export type PlatformId = "stub" | "wechat_oa" | "zhihu";
+export type PlatformId =
+  | "stub"
+  | "wechat_oa"
+  | "zhihu"
+  | "csdn"
+  | "juejin"
+  | "jianshu"
+  | "cnblogs"
+  | "xiaohongshu";
 export type SupportTier = "official" | "best_effort" | "unsupported";
 
 export const DEFAULT_TENANT_ID = "tenant_default";

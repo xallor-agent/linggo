@@ -242,7 +242,9 @@ export function PublishPage() {
                               )}
                               {(l.status === "sending" || l.status === "pending") && (
                                 <span className="text-xs text-muted">
-                                  {l.platformId === "zhihu"
+                                  {["zhihu", "csdn", "juejin", "jianshu", "cnblogs"].includes(
+                                    l.platformId,
+                                  )
                                     ? "等待扩展认领…"
                                     : "等待 Worker…"}
                                 </span>
@@ -269,8 +271,10 @@ export function PublishPage() {
                     <span className="text-xs text-muted">{tierLabel(p.tier)}</span>
                   </div>
                   <p className="mt-0.5 text-sm text-muted">
-                    {p.id === "zhihu"
-                      ? "由 Linggo 发布助手扩展持有登录态（当前账号以扩展弹窗为准）"
+                    {["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu"].includes(p.id)
+                      ? p.id === "xiaohongshu"
+                        ? "扩展可检测登录；投递待社区公开长文 API"
+                        : "由 Linggo 发布助手扩展持有登录态（当前账号以侧边栏为准）"
                       : p.id === "wechat_oa"
                         ? "服务端 AppID/Secret（官方）"
                         : p.connected
@@ -278,12 +282,12 @@ export function PublishPage() {
                           : "未接入"}
                   </p>
                 </div>
-                {p.id === "zhihu" ? (
+                {["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu"].includes(p.id) ? (
                   <Button
                     variant="link"
                     size="sm"
                     onClick={() =>
-                      toast("请在浏览器扩展中查看登录态，并点「立即认领」")
+                      toast("请在浏览器扩展侧边栏中查看登录态，并点「立即认领」")
                     }
                   >
                     打开扩展说明

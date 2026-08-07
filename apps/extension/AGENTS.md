@@ -1,0 +1,148 @@
+# Linggo 扩展 — Agent 操作指南
+
+Chrome/Edge MV3 侧边栏桥：连接本机 Linggo、探测平台登录、认领并投递 BestEffort 任务。
+
+## 目录约定
+
+```
+apps/extension/
+  background.js          # SW 编排：API / claim / messaging（勿塞平台细节）
+  popup.html / popup.js  # 侧边栏 UI（只渲染 registry 结果）
+  platforms/
+    types.js             # JSDoc 契约
+    registry.js          # ★ 唯一注册表（增删平台只改这里 + 适配器文件）
+    shared/probe.js      # fetchJson/TextWithCreds · cookiePresent · pickHumanLabel
+    planned.js           # 未接线占位
+    zhihu/index.js       # detect + draft/publish
+    csdn/                # detect + saveArticle draft/publish (+ sign.js)
+    juejin/              # detect + draft/create + article/publish
+    jianshu/             # detect + writer notes draft（无社区直发 API）
+    cnblogs/             # detect + i.cnblogs.com markdown draft
+    xiaohongshu/         # detect only（长文投递未接线）
+    wechat_oa/index.js   # server 凭证提示
+  manifest.json          # host_permissions 必须覆盖适配器声明
+```
+
+## 新增 / 升级平台（检查清单）
+
+1. **新建** `platforms/<id>/index.js`，导出 `PlatformAdapter`：
+   - 必填：`id` `name` `color` `loginUrl` `authMode` `capabilities` `hostPermissions`
+   - `authMode: "browser"` → 实现 `checkAuth()`
+   - 可投递 → 实现 `deliver(job)`，并把 `draft`/`publish` 写入 `capabilities`
+2. **注册**：在 `platforms/registry.js` 的 `PLATFORMS` 数组插入（顺序=侧边栏顺序）；若从 `planned.js` 提升，先删占位。
+3. **权限**：把该适配器的 `hostPermissions` **原样**写入 `manifest.json`；需要读 Cookie 时加 `"cookies"`。
+4. **版本**：bump `manifest.json` + `background.js` 的 `VERSION`。
+5. **验证**：扩展页重新加载 → 侧边栏刷新 → 该行显示「可用 / 需登录」，不再是「未检测」。
+6. **诚实**：未实现 `deliver` 时不要把平台写进产品「已支持发布」文案；`capabilities` 只写已有能力。
+7. **写接口 CSRF**：若平台校验 Origin/Referer（如博客园 `i.cnblogs.com`），须在 `platforms/shared/header-rules.js` 用 `declarativeNetRequest`（`initiatorDomains=扩展 id`）注入头；仅在 `fetch` options 里写 Origin **不够**。
+8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；行内短提示与「去开通 / 去登录」在扩展红框区完成。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
+
+## 消息面（popup ↔ SW）
+
+| type | 用途 |
+|------|------|
+| `list-platforms` | UI meta（无函数） |
+| `check-auth-all` | 并行探测 → `{ states: Record<id, UiPlatformState> }`（SW 内已映射） |
+| `check-platform` | 单平台 → `{ ok, state: UiPlatformState }`（**popup 不得再 map AuthResult**） |
+| `connect-now` / `tick-now` | Linggo 连接 / 认领 |
+| `get-status` / `set-api` | API base 与心跳状态 |
+
+适配器可选 `ensureTransport()`（如博客园 DNR）；由 `registry.ensureAllTransports` 在 SW 启动时调用，**禁止**在 `background.js` 硬编码平台 DNR。
+
+## 禁止
+
+- 在 `popup.js` 硬编码平台列表或伪造「可用」状态
+- 从 `references/wechatsync` 拷贝 GPL 源码进本目录（可对照行为，clean-room 重写）
+- 在扩展里做 MD→HTML / Mermaid（那是 `@linggo/formatter`）
+- 在块注释里写字面量 `*/*`（会提前结束注释，SW 整模块解析失败 → 侧边栏永远「正在连接」）。Accept 用运行时拼接。
+- **禁止自造社区没有的预检门禁**（例：deliver 前硬查 `api/user` 并报「写会话未就绪」），导致侧栏「可用」与投递失败互相打架。
+
+## BestEffort 状态与探测（深刻教训 · 2026-08 博客园）
+
+**事实链：**
+
+1. 侧栏用读侧 HTML/昵称标「可用」，投递却在写接口失败 → 用户看见扩展绿灯、发布中心红字。
+2. 代理一度**发明** `i.cnblogs.com/api/user` 预检（社区 Wechatsync 控制流没有），造成假失败；后又用 `posts/edit` SPA 壳或**空标题**探测，接口只回「标题不能为空」却被当成「已开通」→ 假「可用」。
+3. 真实业务体是 `{"errors":["您没有开启博客！"],"type":2}`，却被包装成「HTTP 403 / DNR Origin/XSRF」技术话术。
+4. 单测 mock 了理想路径 / 自造门禁，**没有锁住 live fixture 与侧栏 UI 映射**，绿测例掩护了线上回归。账号未开通本是业务事实，检测与文案应在扩展侧诚实呈现，而不是在平台层猜 CSRF。
+
+### 必须遵守
+
+#### A. 职责：扩展检测，平台只消费
+
+- **浏览器侧能力状态**（登录、未开通博客、去登录/去开通）由扩展 `checkAuth` + 侧栏渲染负责。
+- Linggo Web/API **不得**平行实现一套「是否登录/是否开通」；失败文案以扩展 `complete({ ok:false, error })` 为准（透传或轻度产品包装），禁止再猜 DNR/XSRF/会话过期盖住 `errors[]`。
+- 用户可见的短提示与行动按钮放在扩展平台行右侧（红框区），不要指望用户先读发布中心技术堆栈。
+
+#### B. 「可用」的含义（draft 平台）— 三问勿压成一个 ok
+
+| 问题 | 谁负责 | 失败形态 |
+|------|--------|----------|
+| 是否登录（identity） | `checkAuth` 读侧 / cookie | `need_login` |
+| 能否写（writeReady） | 与 deliver **同一写门闸**的探测 | `need_blog` / `inconclusive` → UI `need_setup` |
+| 投递是否成功 | `deliver` → `complete` | 产品向 `error` 字符串 |
+
+- **「可用」= identity 且 writeReady**，不是「首页看得到昵称」。
+- 读侧 HTML / SPA 壳**不足以**单独标绿；写探测 `null` / 无 XSRF 时**禁止**用 HTML `true` 抬成可用。
+- `need_blog` →「未开通」+「去开通」；`inconclusive` →「待确认」+「打开后台」；`need_reload` →「需重载」+「打开扩展页」；写探测 **401 → need_login**（勿标待确认）。
+- AuthResult→UI **只在 SW/registry**（`authResultToUiState`）；popup 只渲染 `UiPlatformState`（摘要用 `setupKind` 区分未开通/待确认/需重载）。
+- 侧栏写探测与 deliver **同一 POST 形状**；探测标题带 `[Linggo]` 前缀便于识别残留草稿。
+- 博客园 `checkAuth` **必然慢于**知乎/CSDN（身份并行探测 + 写门禁 POST）；优化只做并行/DNR 重叠/DELETE 不阻塞/超时，**禁止**为提速拿掉写门禁或改回「看昵称即可用」。
+
+#### C. 探测载荷与社区控制流
+
+- 先对照 `references/` 社区适配器的**真实顺序**（博客园：DNR Origin/Referer → 原始 XSRF cookie → `POST /api/posts`）；clean-room 复刻行为，不 vendor GPL。
+- 写能力探测必须使用**能触发业务门闸**的载荷（非空 title/body 等）。  
+  **禁止**：用空标题探测，再把「标题不能为空」解释成「博客已开通」。
+- **禁止**：把「任意 / 未知 4xx」解释成已开通；仅白名单「已过写门闸」的校验错误（如敏感词）或 `ok && id` 正信号可标 writeReady。
+- 决策逻辑抽成纯函数（如 `interpretCnblogsBlogProbeResponse`），用 **live 响应 fixture** 单测锁死。
+- deliver **不要**重跑副作用写探测；共用 `postCnblogsDraft` / 判定函数即可。
+- deliver **禁止**调用 `i.cnblogs.com/api/user`（侧栏 nick enrichment 可以；测例须 `apiUserHits === 0`，禁止 `>= 0` 空断言）。
+- DNR 未装好 → deliver **fail-fast** 产品句（重载扩展），不要 silent continue 再猜 403。
+
+#### D. 错误文案
+
+- 优先解析写接口 JSON `errors[]` / `message`，产品向短句 + 行动（例：未开通 → 前往申请开通）。
+- **禁止**把已识别的业务错误包装成 HTTP/DNR/XSRF/堆栈；技术细节可打 `console`，不要进发布中心主文案。
+- e2e / fixture 必须使用**当前**产品句（如 `CNBLOGS_MSG_BLOG_NOT_OPENED`），禁止锁已退役的 DNR/XSRF 技术文案。
+
+#### E. 测试：每个特性 / 每次修 bug 都要有保护
+
+改 `platforms/**` 后必须 `pnpm --filter @linggo/extension test`。另须满足：
+
+| 要保护的行为 | 最低测例要求 |
+|--------------|----------------|
+| 侧栏状态文案 | `AuthResult → authResultToUiState`（未开通→去开通；未确认→打开后台；可用不得在未开通 fixture 下出现） |
+| 写门闸探测 | **live** 失败体；空标题 ⇒ 不得标可用；**未知 4xx ⇒ null** |
+| deliver 契约 | mock 成功 + 业务 403 产品句；`apiUserHits === 0`；源码锁无「写会话未就绪」 |
+| 连接发现 | `linggo-api`：`:5173` HTTP 500 不得当连接成功 |
+| 注册表/SW | `registry.test.js` 真 import；`need_setup` 在允许 kind 内 |
+
+- **禁止假绿**：只测 happy path、只测自造门禁、或断言「任意 4xx = 成功」、或 `hits >= 0`。
+- 修 bug 时：**先写（或先补）会失败的测例复现旧逻辑，再改代码让其变绿。**
+- 联调/e2e：claim + complete；失败 error 与扩展**当前**产品句一致。
+
+#### F. 版本与验收
+
+- bump `manifest.json` + `background.js` 的 `VERSION`；用户未重载 = 旧 SW。
+- 宣称修好前自检：发布中心「桥已连接 vX」= 本轮 VERSION，且侧栏状态与已知业务事实一致（未开通不能仍「可用」）。
+
+### 自检（动手前）
+
+1. 社区参考有没有这一步？没有 → 不要发明预检。  
+2. 我的探测是否与 deliver **同一门闸**？空标题/SPA 壳是否会被误判？  
+3. 这个用户可见状态（可用/未开通/去开通）有没有测例 + live fixture？  
+4. 失败文案用户能不能直接行动？是否还在说 DNR/XSRF？  
+5. 根因若是账号/业务（未开通博客），是否只做了必要的检测与文案，而没有借机叠一堆无关重构？
+
+## 测试命令
+
+```bash
+pnpm --filter @linggo/extension test
+```
+
+`platforms/registry.test.js` 会真正 `import` 注册表与 `sign.js`，防止「注释弄挂 SW」静默破坏。
+
+## 改完收尾
+
+扩展无打包热更新：提醒用户在 `chrome://extensions` **重新加载**，并确认发布中心桥版本已是本轮号。若同轮改了 API/formatter，仍按仓库根 `AGENTS.md` rebuild + 重启 Vite。

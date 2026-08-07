@@ -1,62 +1,61 @@
 /**
- * linggo BestEffort bridge — thin transport only.
+ * Linggo BestEffort bridge — service worker orchestration only.
  *
- * Responsibilities:
- * - check platform login (cookies)
- * - claim pre-formatted contentHtml from Linggo
- * - upload data:/non-zhimg images to Zhihu CDN (transport rewrite)
- * - PATCH draft / optional publish → complete
- *
- * NOT responsible for MD→HTML or Mermaid rendering
- * (done by `@linggo/formatter` before claim).
+ * Platform login / deliver live under `platforms/`.
+ * Formatting (MD→HTML / Mermaid) is done by `@linggo/formatter` before claim.
  */
 
+import {
+  checkAllAuth,
+  checkPlatformAuth,
+  deliverablePlatformIds,
+  ensureAllTransports,
+  getPlatform,
+  listUiMeta,
+} from "./platforms/registry.js";
+import {
+  DEFAULT_API_CANDIDATES,
+  discoverLinggoApiBase,
+  probeLinggoStatus,
+} from "./platforms/shared/linggo-api.js";
+
 const DEFAULT_API = "http://127.0.0.1:5173";
-const API_CANDIDATES = [
-  "http://127.0.0.1:5173",
-  "http://localhost:5173",
-  "http://127.0.0.1:3000",
-  "http://localhost:3000",
-];
 const ALARM = "linggo-tick";
-const VERSION = "0.3.6";
+const VERSION = "0.7.16";
+
+/** Open UI in the browser side panel when the toolbar icon is clicked. */
+if (chrome.sidePanel?.setPanelBehavior) {
+  void chrome.sidePanel
+    .setPanelBehavior({ openPanelOnActionClick: true })
+    .catch((err) => console.warn("[linggo] sidePanel behavior", err));
+}
+
+void ensureAllTransports();
+chrome.runtime.onInstalled?.addListener(() => {
+  void ensureAllTransports();
+});
+chrome.runtime.onStartup?.addListener(() => {
+  void ensureAllTransports();
+});
 
 async function getApiBase() {
   const { apiBase } = await chrome.storage.local.get(["apiBase"]);
   return (apiBase || DEFAULT_API).replace(/\/$/, "");
 }
 
-async function probeBase(base) {
-  const url = `${base.replace(/\/$/, "")}/api/extension/status`;
-  const res = await fetch(url, { method: "GET" });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json().catch(() => ({}));
-}
-
 /** Prefer saved apiBase; if unreachable, try common local ports and persist the winner. */
 async function resolveApiBase({ forceDiscover = false } = {}) {
   const saved = await getApiBase();
-  const ordered = [
+  const normalized = await discoverLinggoApiBase({
     saved,
-    ...API_CANDIDATES.filter((c) => c.replace(/\/$/, "") !== saved),
-  ];
-  const list = forceDiscover ? ordered : [saved, ...ordered.slice(1)];
-  let lastError = "无法连接 Linggo API";
-  for (const candidate of list) {
-    try {
-      await probeBase(candidate);
-      const normalized = candidate.replace(/\/$/, "");
-      if (normalized !== saved) {
-        await chrome.storage.local.set({ apiBase: normalized });
-      }
-      return normalized;
-    } catch (err) {
-      lastError = err instanceof Error ? err.message : String(err);
-    }
+    candidates: [...DEFAULT_API_CANDIDATES],
+    forceDiscover,
+  });
+  if (normalized !== saved) {
+    await chrome.storage.local.set({ apiBase: normalized });
   }
-  throw new Error(
-    `无法连接 Linggo（已试 ${list.join("、")}）。请先 pnpm dev，或点刷新重试。原错误：${lastError}`,
-  );
+  await probeLinggoStatus(normalized);
+  return normalized;
 }
 
 async function api(path, options = {}) {
@@ -81,197 +80,42 @@ async function api(path, options = {}) {
   return json;
 }
 
-function zhihuHeaders() {
-  return {
-    "Content-Type": "application/json",
-    Accept: "application/json, text/plain, */*",
-    "x-requested-with": "fetch",
-    Origin: "https://zhuanlan.zhihu.com",
-    Referer: "https://zhuanlan.zhihu.com/write",
-  };
-}
-
-async function checkZhihuAuth() {
-  const res = await fetch("https://www.zhihu.com/api/v4/me", {
-    method: "GET",
-    credentials: "include",
-    headers: zhihuHeaders(),
-  });
-  if (!res.ok) return { ok: false, error: `auth HTTP ${res.status}` };
-  const data = await res.json();
-  if (!data?.id) return { ok: false, error: "not logged in — open zhihu.com and sign in" };
-  return { ok: true, name: data.name, id: data.id };
-}
-
-/** Upload a data: / blob image to Zhihu CDN; returns zhimg URL. */
-async function uploadZhihuImageBlob(blob, filename = "diagram.png") {
-  const form = new FormData();
-  form.append("source", "article");
-  form.append("url", "");
-  form.append("picture", blob, filename);
-
-  const res = await fetch("https://zhuanlan.zhihu.com/api/uploaded_images", {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      Accept: "application/json, text/plain, */*",
-      "x-requested-with": "fetch",
-      Origin: "https://zhuanlan.zhihu.com",
-      Referer: "https://zhuanlan.zhihu.com/write",
-    },
-    body: form,
-  });
-  const text = await res.text();
-  if (!res.ok) {
-    throw new Error(`image upload ${res.status}: ${text.slice(0, 160)}`);
+async function publishJob(job) {
+  const platform = getPlatform(job.platform);
+  if (!platform?.deliver) {
+    throw new Error(`unsupported platform in extension: ${job.platform}`);
   }
-  let data;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error(`image upload: bad JSON ${text.slice(0, 80)}`);
-  }
-  const src = data.src || data.url || data.data?.src;
-  if (!src) throw new Error("image upload: missing src");
-  return String(src);
+  return platform.deliver(job);
 }
 
 /**
- * Rewrite data:image… and non-zhimg http(s) imgs onto Zhihu CDN.
- * Formatting already done by Linggo; this is CDN transport only.
+ * Best-effort complete so a down API does not leave the job stuck in claimed forever.
  */
-async function materializeZhihuImages(html) {
-  const re = /(<img\b[^>]*?\bsrc=")([^"]+)(")/gi;
-  const found = [...html.matchAll(re)];
-  if (!found.length) return html;
-
-  const cache = new Map();
-  let out = html;
-  let i = 0;
-  for (const m of found) {
-    const full = m[0];
-    const prefix = m[1];
-    const src = m[2];
-    const suffix = m[3];
-    if (!src) continue;
-    if (/zhimg\.com/i.test(src)) continue;
-    // Zhihu equation endpoint — already hosted; do not re-upload
-    if (/zhihu\.com\/equation/i.test(src)) continue;
-    if (!(src.startsWith("data:image/") || /^https?:\/\//i.test(src))) continue;
-
-    let cdn = cache.get(src);
-    if (!cdn) {
-      try {
-        let blob;
-        let name = `linggo-${Date.now()}-${i}.png`;
-        if (src.startsWith("data:image/")) {
-          blob = await fetch(src).then((r) => r.blob());
-          if (src.startsWith("data:image/svg+xml")) name = name.replace(/\.png$/, ".svg");
-        } else {
-          const r = await fetch(src, { credentials: "omit" });
-          if (!r.ok) throw new Error(`fetch image ${r.status}`);
-          blob = await r.blob();
-        }
-        cdn = await uploadZhihuImageBlob(blob, name);
-        cache.set(src, cdn);
-      } catch (err) {
-        console.warn("[linggo-ext] image materialize failed", src.slice(0, 48), err);
-        continue;
-      }
-    }
-    out = out.replace(full, `${prefix}${cdn}${suffix}`);
-    i += 1;
+async function completeJob(payload) {
+  try {
+    await api("/api/extension/complete", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return true;
+  } catch (err) {
+    console.error("[linggo] complete failed", err);
+    return false;
   }
-  return out;
-}
-
-/** Create draft + write HTML content. Returns draft id and editor URL. */
-async function createZhihuDraft(title, contentHtml) {
-  const html = await materializeZhihuImages(contentHtml);
-
-  const createRes = await fetch("https://zhuanlan.zhihu.com/api/articles/drafts", {
-    method: "POST",
-    credentials: "include",
-    headers: zhihuHeaders(),
-    body: JSON.stringify({ title, content: "", delta_time: 0 }),
-  });
-  const createText = await createRes.text();
-  if (!createRes.ok) {
-    throw new Error(`create draft ${createRes.status}: ${createText.slice(0, 200)}`);
-  }
-  const created = JSON.parse(createText);
-  const draftId = created.id != null ? String(created.id) : "";
-  if (!draftId) throw new Error("create draft: missing id");
-
-  const patchRes = await fetch(`https://zhuanlan.zhihu.com/api/articles/${draftId}/draft`, {
-    method: "PATCH",
-    credentials: "include",
-    headers: zhihuHeaders(),
-    body: JSON.stringify({ title, content: html }),
-  });
-  if (!patchRes.ok) {
-    const t = await patchRes.text();
-    throw new Error(`update draft ${patchRes.status}: ${t.slice(0, 200)}`);
-  }
-
-  return {
-    externalId: draftId,
-    draftUrl: `https://zhuanlan.zhihu.com/p/${draftId}/edit`,
-    articleUrl: `https://zhuanlan.zhihu.com/p/${draftId}/edit`,
-    published: false,
-  };
-}
-
-/** Create draft, write content, then publish publicly. */
-async function createAndPublishZhihu(title, contentHtml) {
-  const draft = await createZhihuDraft(title, contentHtml);
-  const draftId = draft.externalId;
-
-  const publishRes = await fetch(`https://zhuanlan.zhihu.com/api/articles/${draftId}/publish`, {
-    method: "PUT",
-    credentials: "include",
-    headers: zhihuHeaders(),
-    body: JSON.stringify({}),
-  });
-  if (!publishRes.ok) {
-    const t = await publishRes.text();
-    throw new Error(
-      `publish ${publishRes.status}: ${t.slice(0, 220)}（草稿已创建 ${draftId}，可打开编辑页补话题后发布）`,
-    );
-  }
-
-  const articleUrl = `https://zhuanlan.zhihu.com/p/${draftId}`;
-  return {
-    externalId: draftId,
-    draftUrl: articleUrl,
-    articleUrl,
-    published: true,
-  };
-}
-
-async function publishJob(job) {
-  if (job.platform !== "zhihu") {
-    throw new Error(`unsupported platform in extension: ${job.platform}`);
-  }
-  const auth = await checkZhihuAuth();
-  if (!auth.ok) throw new Error(auth.error);
-  const mode = job.deliveryMode === "draft" ? "draft" : "publish";
-  if (mode === "draft") {
-    return createZhihuDraft(job.title, job.contentHtml);
-  }
-  return createAndPublishZhihu(job.title, job.contentHtml);
 }
 
 /**
  * Heartbeat only — marks extension as connected on the Linggo side.
- * Discovers a working local API base when the saved one is down.
  */
 async function connect() {
   try {
     await resolveApiBase({ forceDiscover: true });
     await api("/api/extension/heartbeat", {
       method: "POST",
-      body: JSON.stringify({ version: VERSION, platforms: ["zhihu"] }),
+      body: JSON.stringify({
+        version: VERSION,
+        platforms: deliverablePlatformIds(),
+      }),
     });
     const at = new Date().toISOString();
     await chrome.storage.local.set({
@@ -296,7 +140,10 @@ async function tick({ claim = true } = {}) {
     await resolveApiBase({ forceDiscover: true });
     await api("/api/extension/heartbeat", {
       method: "POST",
-      body: JSON.stringify({ version: VERSION, platforms: ["zhihu"] }),
+      body: JSON.stringify({
+        version: VERSION,
+        platforms: deliverablePlatformIds(),
+      }),
     });
 
     if (!claim) {
@@ -328,40 +175,41 @@ async function tick({ claim = true } = {}) {
     for (const job of jobs) {
       try {
         const result = await publishJob(job);
-        await api("/api/extension/complete", {
-          method: "POST",
-          body: JSON.stringify({
-            jobId: job.jobId,
-            outboxId: job.outboxId,
-            ok: true,
-            externalId: result.externalId,
-            draftUrl: result.articleUrl || result.draftUrl,
-            published: Boolean(result.published),
-          }),
+        const completed = await completeJob({
+          jobId: job.jobId,
+          outboxId: job.outboxId,
+          ok: true,
+          externalId: result.externalId,
+          draftUrl: result.articleUrl || result.draftUrl,
+          published: Boolean(result.published),
         });
         const mode = job.deliveryMode === "draft" ? "draft" : "publish";
         lastResult = `${mode} ${job.platform} ${result.externalId}`;
+        if (!completed) {
+          lastPublishError = "投递成功但回报 Linggo 失败，请检查 API 后重试";
+          lastResult = "failed";
+        }
         await chrome.storage.local.set({
           lastTickAt: new Date().toISOString(),
-          lastError: null,
+          lastError: completed ? null : lastPublishError,
           lastResult,
         });
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         lastPublishError = message;
         lastResult = "failed";
-        await api("/api/extension/complete", {
-          method: "POST",
-          body: JSON.stringify({
-            jobId: job.jobId,
-            outboxId: job.outboxId,
-            ok: false,
-            error: message,
-          }),
+        const completed = await completeJob({
+          jobId: job.jobId,
+          outboxId: job.outboxId,
+          ok: false,
+          error: message,
         });
+        const storeError = completed
+          ? message
+          : `${message}（且回报 Linggo 失败）`;
         await chrome.storage.local.set({
           lastTickAt: new Date().toISOString(),
-          lastError: message,
+          lastError: storeError,
           lastResult: "failed",
         });
       }
@@ -392,13 +240,24 @@ async function tick({ claim = true } = {}) {
   }
 }
 
+function ensureSidePanel() {
+  if (!chrome.sidePanel?.setOptions) return;
+  void chrome.sidePanel
+    .setOptions({ path: "popup.html", enabled: true })
+    .catch((err) => console.warn("[linggo] sidePanel options", err));
+}
+
 chrome.runtime.onInstalled.addListener(() => {
+  ensureSidePanel();
   chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 });
 
 chrome.runtime.onStartup?.addListener?.(() => {
+  ensureSidePanel();
   chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 });
+
+ensureSidePanel();
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === ALARM) void tick();
@@ -413,8 +272,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     void tick({ claim: msg.claim !== false }).then(sendResponse);
     return true;
   }
-  if (msg?.type === "check-zhihu") {
-    void checkZhihuAuth().then(sendResponse);
+  if (msg?.type === "list-platforms") {
+    sendResponse({ platforms: listUiMeta() });
+    return false;
+  }
+  if (msg?.type === "check-auth-all") {
+    void checkAllAuth().then((states) => sendResponse({ ok: true, states }));
+    return true;
+  }
+  if (msg?.type === "check-platform") {
+    void checkPlatformAuth(msg.platformId)
+      .then((state) => sendResponse({ ok: true, state }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          state: {
+            kind: "need_login",
+            error: err instanceof Error ? err.message : String(err),
+          },
+        }),
+      );
     return true;
   }
   if (msg?.type === "get-status") {

@@ -35,7 +35,15 @@ import type { EditorSurface } from "@/editor/EditorAdapter";
 import { useApp } from "@/app/AppProvider";
 import { toast } from "@/app/toast";
 
-const PREVIEW_PLATFORMS = ["zhihu", "wechat_oa", "csdn", "stub"] as const;
+const PREVIEW_PLATFORMS = [
+  "zhihu",
+  "wechat_oa",
+  "csdn",
+  "juejin",
+  "jianshu",
+  "cnblogs",
+  "stub",
+] as const;
 
 function loadInitialSideWidth(): number {
   return loadSideWidth();

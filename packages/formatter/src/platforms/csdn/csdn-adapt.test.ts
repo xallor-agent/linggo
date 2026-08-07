@@ -26,9 +26,19 @@ describe("CsdnFormatter", () => {
     assert.match(out.body, /```js/);
   });
 
-  it("format preview html is derived from markdown", () => {
+  it("format returns markdown (saveArticle source of truth)", () => {
     const f = new CsdnFormatter();
     const out = f.format({
+      title: "T",
+      bodyMarkdown: "hello **world**\n",
+    });
+    assert.equal(out.contentType, "markdown");
+    assert.match(out.body, /\*\*world\*\*/);
+  });
+
+  it("formatPreviewHtml is derived from markdown", () => {
+    const f = new CsdnFormatter();
+    const out = f.formatPreviewHtml({
       title: "T",
       bodyMarkdown: "hello **world**\n",
     });

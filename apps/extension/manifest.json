@@ -1,9 +1,23 @@
 {
   "manifest_version": 3,
   "name": "Linggo 发布助手",
-  "version": "0.3.6",
+  "version": "0.7.16",
   "description": "Linggo 发布桥：检查登录并投递已适配内容（格式化由 Linggo 完成）。",
-  "permissions": ["alarms", "storage", "tabs"],
+  "icons": {
+    "16": "icons/transparent.png",
+    "32": "icons/transparent.png",
+    "48": "icons/transparent.png",
+    "128": "icons/transparent.png"
+  },
+  "permissions": [
+    "alarms",
+    "storage",
+    "tabs",
+    "sidePanel",
+    "cookies",
+    "declarativeNetRequest",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "http://127.0.0.1:5173/*",
     "http://localhost:5173/*",
@@ -11,7 +25,28 @@
     "http://localhost:3000/*",
     "https://www.zhihu.com/*",
     "https://zhuanlan.zhihu.com/*",
-    "https://api.zhihu.com/*"
+    "https://api.zhihu.com/*",
+    "https://*.csdn.net/*",
+    "https://bizapi.csdn.net/*",
+    "https://blog.csdn.net/*",
+    "https://passport.csdn.net/*",
+    "https://editor.csdn.net/*",
+    "https://www.csdn.net/*",
+    "https://imgservice.csdn.net/*",
+    "https://*.myhuaweicloud.com/*",
+    "https://juejin.cn/*",
+    "https://api.juejin.cn/*",
+    "https://*.juejin.cn/*",
+    "https://www.jianshu.com/*",
+    "https://upload.jianshu.io/*",
+    "https://upload.qiniup.com/*",
+    "https://i.cnblogs.com/*",
+    "https://home.cnblogs.com/*",
+    "https://account.cnblogs.com/*",
+    "https://www.cnblogs.com/*",
+    "https://www.xiaohongshu.com/*",
+    "https://creator.xiaohongshu.com/*",
+    "https://edith.xiaohongshu.com/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -19,6 +54,12 @@
   },
   "action": {
     "default_title": "Linggo 发布助手",
-    "default_popup": "popup.html"
+    "default_icon": {
+      "16": "icons/transparent.png",
+      "32": "icons/transparent.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "popup.html"
   }
 }
