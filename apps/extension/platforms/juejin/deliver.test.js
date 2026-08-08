@@ -95,7 +95,12 @@ describe("juejin deliver (mocked)", () => {
     assert.equal(typeof juejin.ensureTransport, "undefined");
     assert.doesNotMatch(SRC, /ensureTransport\s*\(/);
     assert.doesNotMatch(SRC, /gen_token|ApplyImageUpload|Content-CRC32|signAws4/);
-    assert.match(SRC, /applyMediaProvider\(this\.mediaProviderId/);
+    assert.match(SRC, /prepareDeliverMedia\(this/);
+    assert.doesNotMatch(SRC, /applyMediaProvider\(this\.mediaProviderId/);
+  });
+
+  it("declares features.taxonomy (deliver reads job.taxonomy)", () => {
+    assert.equal(juejin.features?.taxonomy, true);
   });
 
   it("draft mode creates draft and never calls publish", async () => {
@@ -114,11 +119,34 @@ describe("juejin deliver (mocked)", () => {
     );
     const create = calls.find((c) => c.url.includes("article_draft/create"));
     assert.ok(create?.body);
+    assert.match(create.url, /[?&]aid=2608/);
+    const me = calls.find((c) => c.url.includes("/user_api/v1/user/get"));
+    assert.ok(me);
+    assert.match(me.url, /[?&]aid=2608/);
     const body = JSON.parse(create.body);
     assert.equal(body.category_id, "0");
     assert.deepEqual(body.tag_ids, []);
     assert.ok(String(body.brief_content).length >= 50);
     assert.ok(dnrAdded.some((r) => r.id === JUEJIN_DNR_IDS.api));
+  });
+
+  it("checkAuth: err_no=2 参数错误 is not 需登录 (aid regression)", async () => {
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/user_api/v1/user/get") && !/[?&]aid=/.test(url)) {
+        return Response.json({ err_no: 2, err_msg: "参数错误", data: null });
+      }
+      if (url.includes("/user_api/v1/user/get")) {
+        return Response.json({
+          err_no: 0,
+          data: { user_id: "u1", user_name: "掘金用户" },
+        });
+      }
+      return new Response("not mocked", { status: 404 });
+    };
+    const auth = await juejin.checkAuth();
+    assert.equal(auth.ok, true);
+    assert.equal(auth.name, "掘金用户");
   });
 
   it("publish mode returns post URL from article_id", async () => {

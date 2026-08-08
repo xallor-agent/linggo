@@ -1,31 +1,43 @@
 /**
  * 博客园 BestEffort — clean-room rewrite of community control flow (no GPL source).
  *
- * Community order (Wechatsync CnblogsAdapter behavior):
- * 1) DNR force Origin/Referer on i.cnblogs.com (extension-initiated only)
- * 2) GET i.cnblogs.com/posts/edit → read raw cookie XSRF-TOKEN (no decodeURIComponent)
- * 3) POST i.cnblogs.com/api/posts with Content-Type + x-xsrf-token only
+ * Cookie draft (Wechatsync-aligned):
+ * 1) DNR force Origin/Referer on i.cnblogs.com
+ * 2) XSRF-TOKEN from cookies (warm posts/edit only if missing)
+ * 3) POST /api/posts isDraft:true
  *
- * Three questions (do not collapse into one ok):
- * - identity: probeCnblogsSession / checkAuth nick enrichment
- * - writeReady: probeCnblogsBlogOpened (same write gate as deliver)
- * - deliver: community POST only — no api/user gate, no sidebar write-probe replay
+ * OpenAPI publish (official PAT):
+ * POST /openapi/v1/posts with Bearer + Authorization-Type: pat
+ * Credential SoT: chrome.storage only (never claim/complete).
  *
- * Modules: constants · errors · write · auth (this file = thin adapter + barrel).
+ * Modules: constants · errors · write · auth · pat · delivery · openapi
  */
 
+import { assertDeliverSession } from "../shared/deliver-session.js";
+import { deliveryLog } from "../shared/delivery-log.js";
 import { ensureTransportSpec } from "../shared/transport.js";
 import {
   probeCnblogsLogin,
+  probeCnblogsSession,
   probeCnblogsWriteGateWithTimeout,
 } from "./auth.js";
 import {
   CNBLOGS_EXTENSIONS_URL,
   CNBLOGS_MSG_DNR_MISSING,
   CNBLOGS_MSG_NEED_LOGIN,
+  CNBLOGS_MSG_PAT_INVALID,
+  CNBLOGS_MSG_PAT_MISSING_DEGRADED,
   CNBLOGS_SETUP_URL,
+  CNBLOGS_TOKENS_URL,
 } from "./constants.js";
+import { resolveCnblogsDelivery } from "./delivery.js";
 import { formatCnblogsWriteError } from "./errors.js";
+import { postCnblogsOpenApiPublish } from "./openapi.js";
+import {
+  getCnblogsPatStatus,
+  getCnblogsPatToken,
+  markCnblogsPatInvalid,
+} from "./pat.js";
 import { postCnblogsDraft } from "./write.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
@@ -35,7 +47,8 @@ export const cnblogs = {
   color: "#2e7d32",
   loginUrl: "https://account.cnblogs.com/signin",
   authMode: "browser",
-  capabilities: ["detect", "draft"],
+  // publish = platform capability; runtime PAT is publishCredentialStatus (extension SoT).
+  capabilities: ["detect", "draft", "publish"],
   transportSpecId: "cnblogs",
   hostPermissions: [
     "https://i.cnblogs.com/*",
@@ -45,16 +58,20 @@ export const cnblogs = {
   ],
 
   async checkAuth() {
-    // Overlap DNR install with identity probes (zhihu/csdn are 1 request; cnblogs needs more).
+    // Wall clock ≈ max(identity, write-gate), not sum — keep 未开通 write-gate contract.
     const dnrPromise = ensureTransportSpec("cnblogs");
-    const labeled = await probeCnblogsLogin({ enrichApiUser: true });
+    const loginPromise = probeCnblogsLogin();
+    const gatePromise = dnrPromise
+      .catch(() => false)
+      .then((dnrOk) => probeCnblogsWriteGateWithTimeout({ dnrOk }));
+
+    const labeled = await loginPromise;
     if (!labeled.ok) {
-      void dnrPromise.catch(() => false);
+      void gatePromise.catch(() => null);
       return labeled;
     }
 
-    const dnrOk = await dnrPromise.catch(() => false);
-    const gate = await probeCnblogsWriteGateWithTimeout({ dnrOk });
+    const gate = await gatePromise;
 
     if (gate.kind === "need_reload") {
       return {
@@ -84,46 +101,124 @@ export const cnblogs = {
         error: "未开通博客",
       };
     }
-    if (gate.kind !== "ready") {
-      return {
-        ok: false,
-        code: "inconclusive",
-        name: labeled.name,
-        id: labeled.id,
-        setupUrl: CNBLOGS_SETUP_URL,
-        error: "未确认是否开通博客",
-      };
+    // ready (incl. former gray/unknown — no「待确认」UI). Hard stops above only.
+
+    const publishCredentialStatus = await getCnblogsPatStatus();
+    /** @type {import('../types.js').AuthResult} */
+    const result = {
+      ...labeled,
+      publishCredentialStatus,
+    };
+    if (publishCredentialStatus === "none") {
+      result.actionLabel = "配置令牌";
+      result.actionUrl = CNBLOGS_TOKENS_URL;
+    } else if (publishCredentialStatus === "invalid") {
+      result.actionLabel = "重新配置";
+      result.actionUrl = CNBLOGS_TOKENS_URL;
     }
-    return labeled;
+    return result;
+  },
+
+  /** Deliver-time: cookie only (no sidebar nick / write-gate). */
+  async checkSession() {
+    return probeCnblogsSession();
   },
 
   async deliver(job) {
-    // Community: withHeaderRules → getXsrf → POST.
-    // Do not re-run sidebar write-probe (avoids double POST / accidental drafts).
-    const dnrOk = await ensureTransportSpec("cnblogs");
-    if (!dnrOk) {
-      throw new Error(CNBLOGS_MSG_DNR_MISSING);
-    }
+    const patStatus = await getCnblogsPatStatus();
+    const plan = resolveCnblogsDelivery({
+      requestedMode: job.deliveryMode,
+      patStatus,
+    });
+    await deliveryLog("cnblogs.plan", {
+      jobId: job.jobId,
+      requestedMode: job.deliveryMode,
+      patStatus,
+      mode: plan.mode,
+      transport: plan.transport,
+      degraded: plan.degraded,
+      reason: plan.reason,
+      error: plan.error,
+    });
 
-    // Last-line defense: claim/SW should already degrade publish→draft via capabilities.
-    if (job.deliveryMode !== "draft") {
-      throw new Error(
-        "博客园当前仅支持草稿。请在设置将 BestEffort 改为「发送到编辑区」，或在博客园后台手动发布。",
-      );
+    if (plan.error === "credential_invalid") {
+      throw new Error(CNBLOGS_MSG_PAT_INVALID);
     }
-
-    // Session only — never hit i.cnblogs.com/api/user on the deliver path.
-    const auth = await probeCnblogsLogin({ enrichApiUser: false });
-    if (!auth.ok) throw new Error(auth.error || "cnblogs not logged in");
 
     const markdown = String(job.contentMarkdown || "").trim();
     if (!markdown) {
       throw new Error("cnblogs deliver requires contentMarkdown from Linggo claim");
     }
 
+    if (plan.transport === "openapi") {
+      const token = await getCnblogsPatToken();
+      const t0 = Date.now();
+      await deliveryLog("cnblogs.openapi.start", { jobId: job.jobId });
+      const posted = await postCnblogsOpenApiPublish({
+        title: job.title,
+        body: markdown,
+        token,
+      });
+      await deliveryLog("cnblogs.openapi.done", {
+        jobId: job.jobId,
+        ms: Date.now() - t0,
+        ok: Boolean(posted.ok),
+        status: posted.status,
+        credentialInvalid: Boolean(posted.credentialInvalid),
+        postId: posted.postId,
+        error: posted.error,
+      });
+      if (posted.credentialInvalid) {
+        await markCnblogsPatInvalid();
+        throw new Error(posted.error || CNBLOGS_MSG_PAT_INVALID);
+      }
+      if (!posted.ok || !posted.postId) {
+        throw new Error(posted.error || "博客园直发失败，请稍后重试");
+      }
+      const articleUrl =
+        posted.postUrl || `https://www.cnblogs.com/p/${posted.postId}`;
+      return {
+        externalId: posted.postId,
+        articleUrl,
+        draftUrl: articleUrl,
+        published: true,
+      };
+    }
+
+    // Cookie draft path — community control flow.
+    const tDnr = Date.now();
+    const dnrOk = await ensureTransportSpec("cnblogs");
+    await deliveryLog("cnblogs.dnr", {
+      jobId: job.jobId,
+      ok: Boolean(dnrOk),
+      ms: Date.now() - tDnr,
+    });
+    if (!dnrOk) {
+      throw new Error(CNBLOGS_MSG_DNR_MISSING);
+    }
+
+    const tAuth = Date.now();
+    await assertDeliverSession(this);
+    await deliveryLog("cnblogs.auth", {
+      jobId: job.jobId,
+      ok: true,
+      ms: Date.now() - tAuth,
+      via: "checkSession",
+    });
+
+    const tPost = Date.now();
+    await deliveryLog("cnblogs.cookie_post.start", { jobId: job.jobId });
     const posted = await postCnblogsDraft({
       title: job.title,
       postBody: markdown,
+    });
+    await deliveryLog("cnblogs.cookie_post.done", {
+      jobId: job.jobId,
+      ms: Date.now() - tPost,
+      ok: Boolean(posted.ok),
+      status: posted.status,
+      error: posted.error,
+      postId: posted.json?.id,
     });
 
     if (posted.error) throw new Error(posted.error);
@@ -137,12 +232,17 @@ export const cnblogs = {
     }
 
     const draftUrl = `https://i.cnblogs.com/articles/edit;postId=${postId}`;
-    return {
+    /** @type {import('../types.js').DeliverResult} */
+    const result = {
       externalId: String(postId),
       draftUrl,
       articleUrl: draftUrl,
       published: false,
     };
+    if (plan.degraded && plan.reason === "missing_pat") {
+      result.deliveryNote = CNBLOGS_MSG_PAT_MISSING_DEGRADED;
+    }
+    return result;
   },
 };
 
@@ -154,8 +254,13 @@ export {
   CNBLOGS_MSG_BLOG_NOT_OPENED,
   CNBLOGS_MSG_DNR_MISSING,
   CNBLOGS_MSG_NEED_LOGIN,
+  CNBLOGS_MSG_PAT_FORBIDDEN,
+  CNBLOGS_MSG_PAT_INVALID,
+  CNBLOGS_MSG_PAT_MISSING_DEGRADED,
   CNBLOGS_SETUP_URL,
+  CNBLOGS_TOKENS_URL,
   CNBLOGS_USING_EDITOR_ID,
+  CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
   CNBLOGS_WRITE_GATE_TIMEOUT_MS,
   CNBLOGS_XSRF_DOMAINS,
 } from "./constants.js";
@@ -176,3 +281,23 @@ export {
   parseAccountUserInfoJson,
   resolveCnblogsAuthLabel,
 } from "./auth.js";
+
+export { resolveCnblogsDelivery } from "./delivery.js";
+
+export {
+  buildCnblogsOpenApiBody,
+  formatCnblogsOpenApiError,
+  pickOpenApiPostResult,
+  postCnblogsOpenApiPublish,
+} from "./openapi.js";
+
+export {
+  CNBLOGS_PAT_STATUS_KEY,
+  CNBLOGS_PAT_STORAGE_KEY,
+  getCnblogsPatStatus,
+  getCnblogsPatToken,
+  interpretCnblogsPatStorage,
+  markCnblogsPatInvalid,
+  saveCnblogsPat,
+  setCnblogsPatStatus,
+} from "./pat.js";

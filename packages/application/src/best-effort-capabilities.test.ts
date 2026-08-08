@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   BEST_EFFORT_PLATFORM_FEATURES,
+  degradedPublishToDraftMessage,
   resolveClaimDeliveryMode,
 } from "./best-effort-capabilities.js";
 
-test("claim: cnblogs publish setting degrades to draft", () => {
+test("claim: cnblogs keeps publish (capability; PAT is extension runtime)", () => {
   const r = resolveClaimDeliveryMode("cnblogs", "publish");
-  assert.equal(r.deliveryMode, "draft");
-  assert.equal(r.degradedFromPublish, true);
+  assert.equal(r.deliveryMode, "publish");
+  assert.equal(r.degradedFromPublish, false);
   assert.equal(r.error, undefined);
+  assert.equal(BEST_EFFORT_PLATFORM_FEATURES.cnblogs?.publish, true);
 });
 
 test("claim: jianshu publish setting degrades to draft", () => {
@@ -46,4 +48,16 @@ test("FEATURES SoT lists all BestEffort deliverable platforms", () => {
     assert.equal(typeof f.draft, "boolean");
     assert.equal(typeof f.publish, "boolean");
   }
+});
+
+test("H4: degraded publish→draft message locks with extension copy", () => {
+  // Keep in lockstep with apps/extension/platforms/shared/capabilities.js
+  assert.equal(
+    degradedPublishToDraftMessage("知乎"),
+    "知乎当前仅支持草稿，已改为发送到编辑区（未直发）",
+  );
+  assert.equal(
+    degradedPublishToDraftMessage("博客园"),
+    "博客园当前仅支持草稿，已改为发送到编辑区（未直发）",
+  );
 });

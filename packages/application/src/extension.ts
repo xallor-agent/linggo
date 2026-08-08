@@ -49,11 +49,12 @@ export type ExtensionClaimedJob = {
   contentMarkdown?: string;
   /** draft = 只写编辑区/草稿；publish = 直接上线（claim 已按平台能力裁剪） */
   deliveryMode: BestEffortDelivery;
-  /** True when global publish was degraded to draft for this platform. */
-  degradedFromPublish?: boolean;
-  /** Product-facing tip when degraded (also echoed on complete note). */
+  /** Product-facing tip when capability-degraded at claim (also echoed on complete note). */
   deliveryNote?: string;
-  /** Stable SW dedupe key: `jobId:attempts` (survives outbox recycle; changes on re-push). */
+  /**
+   * SW deliver dedupe key. Includes outbox id so 重新推送 (new outbox) never hits a
+   * stale in-memory guard from a prior successful deliver of the same attempts.
+   */
   clientDeliveryKey: string;
   /** Pre-resolved platform landing; adapters must not resolve projects. */
   taxonomy?: ExtensionClaimTaxonomy;
@@ -220,9 +221,8 @@ export async function claimExtensionJobs(
         contentHtml: prepared.contentHtml,
         contentMarkdown: prepared.contentMarkdown,
         deliveryMode: resolved.deliveryMode,
-        degradedFromPublish: resolved.degradedFromPublish || undefined,
         deliveryNote,
-        clientDeliveryKey: `${jobId}:${attempts}`,
+        clientDeliveryKey: `${jobId}:${attempts}:${qj.id}`,
         ...(taxonomy ? { taxonomy } : {}),
       });
     } catch (err) {
@@ -253,29 +253,55 @@ type PreparedClaimPayload = {
   contentMarkdown?: string;
 };
 
-/** Fill claim taxonomy from project_platform_targets (S5b / T1). Adapter must not resolve. */
+/**
+ * Fill claim taxonomy from project_platform_targets (S5b / T1 / T2).
+ * Adapter must not resolve. `features.taxonomy` means deliver reads taxonomy;
+ * claim fill is per-platform (jianshu notebook; juejin category + column).
+ */
 function resolveClaimTaxonomy(
   svc: ApplicationService,
   job: PublishJobRow,
 ): ExtensionClaimTaxonomy | undefined {
   const platform = job.platform as PlatformId;
-  if (platform !== "jianshu") return undefined;
+  if (platform !== "jianshu" && platform !== "juejin") return undefined;
 
   const projectId = projectIdForPublishJob(svc.db, job.note_version_id);
   if (!projectId) return undefined;
 
-  const target = getProjectPlatformTarget(svc.db, {
+  if (platform === "jianshu") {
+    const target = getProjectPlatformTarget(svc.db, {
+      projectId,
+      platform: "jianshu",
+      containerKind: "notebook",
+      tenantId: job.tenant_id,
+    });
+    if (!target?.remoteId) return undefined;
+    return {
+      columnIds: [target.remoteId],
+      extra: { notebookId: target.remoteId },
+    };
+  }
+
+  const category = getProjectPlatformTarget(svc.db, {
     projectId,
-    platform: "jianshu",
-    containerKind: "notebook",
+    platform: "juejin",
+    containerKind: "category",
     tenantId: job.tenant_id,
   });
-  if (!target?.remoteId) return undefined;
+  const column = getProjectPlatformTarget(svc.db, {
+    projectId,
+    platform: "juejin",
+    containerKind: "column",
+    tenantId: job.tenant_id,
+  });
+  const categoryId = category?.remoteId?.trim() || undefined;
+  const columnId = column?.remoteId?.trim() || undefined;
+  if (!categoryId && !columnId) return undefined;
 
-  return {
-    columnIds: [target.remoteId],
-    extra: { notebookId: target.remoteId },
-  };
+  const taxonomy: ExtensionClaimTaxonomy = {};
+  if (categoryId) taxonomy.categoryId = categoryId;
+  if (columnId) taxonomy.columnIds = [columnId];
+  return taxonomy;
 }
 
 type ClaimPrepareFn = (input: {
@@ -352,6 +378,29 @@ async function prepareBestEffortPayload(
 
 /** Soft tip stored in publish_jobs.error for success rows (UI shows muted, not danger). */
 export const COMPLETE_TIP_PREFIX = "提示：";
+
+/**
+ * Join claim/SW delivery notes + deliver warnings into one tip (segment-deduped).
+ * SW must not also expand warnings into `note` — single channel per Plan H1.
+ */
+export function buildCompleteSoftTip(
+  note?: string | null,
+  warnings?: string[] | null,
+): string | null {
+  const seen = new Set<string>();
+  const tipParts: string[] = [];
+  const push = (raw: string | undefined | null) => {
+    const s = String(raw || "").trim();
+    if (!s || seen.has(s)) return;
+    seen.add(s);
+    tipParts.push(s);
+  };
+  if (note?.trim()) {
+    for (const part of note.split("；")) push(part);
+  }
+  for (const w of warnings || []) push(w);
+  return tipParts.length ? `${COMPLETE_TIP_PREFIX}${tipParts.join("；")}` : null;
+}
 
 export async function completeExtensionJob(
   svc: ApplicationService,
@@ -452,11 +501,7 @@ export async function completeExtensionJob(
   } else if (after !== "drafted" && after !== "published") {
     svc.transitionPublishSync(input.jobId, outcome);
   }
-  const tipParts = [
-    input.note?.trim(),
-    ...(input.warnings || []).map((w) => String(w || "").trim()).filter(Boolean),
-  ].filter(Boolean) as string[];
-  const tip = tipParts.length ? `${COMPLETE_TIP_PREFIX}${tipParts.join("；")}` : null;
+  const tip = buildCompleteSoftTip(input.note, input.warnings);
   svc.db.run("UPDATE publish_jobs SET error = ?, updated_at = ? WHERE id = ?", [
     tip,
     now(),

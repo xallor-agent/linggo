@@ -146,7 +146,7 @@
 ### 必须遵守
 
 - **职责切分**：浏览器登录 / 未开通博客 / 去登录·去开通 → **扩展** `checkAuth` + 侧栏；Linggo 发布中心只展示 `complete` 的 `error`（可产品向润色），**禁止**再实现第二套登录/开通判定或猜 CSRF。
-- **三问分开**：登录 / 写门禁 / 投递结果 — 勿压成一个 `ok`。draft 平台「可用」= 登录且写门禁过；未知 4xx / 无 XSRF ≠ 可用；写 401→需登录；DNR 失效→需重载扩展；未确认用「打开后台」不是「去开通」。
+- **三问分开**：登录 / 写门禁硬负向 / 投递结果 — 勿压成一个 `ok`。侧栏「可用」= 登录且无 `need_blog`/`need_reload`；灰区（未知 4xx / 无 XSRF / 超时）乐观 ready + PAT UI，**禁止**「待确认/打开后台」；写 401→需登录；DNR 失效→需重载；Deliver 仍 fail-closed。
 - **控制流跟社区**：先读 `references/` 真实顺序再 clean-room；禁止发明预检（含 deliver 路径打 `api/user`）。写探测与 deliver 共用写客户端/判定函数。
 - **每个用户可见状态 / 每次修 bug 都要有测例**：live fixture + UI 映射；禁止「任意 4xx=成功」或 `hits >= 0` 空断言；e2e 锁**当前**产品错误句。
 - **文案**：先解析 `errors[]`，产品短句 + 行动；禁止业务错误套 DNR/XSRF 外壳。
@@ -158,6 +158,45 @@
 ### 自检
 
 发布中心失败而侧栏仍「可用」时：先问扩展探测是否与写接口同一门闸、对应 fixture 测例是否存在——不要先改 API 白名单或猜网络。
+
+## 改完收口：禁死代码、禁旧兼容叠轨（2026-08）
+
+**教训（2026-08 PAT / deliver-session / 幂等键）：** 新路径落地后常留下「旧格式注释 + 弱 fallback + 双字段 + 死选项 + Plan 冻结旧 VERSION」。绿测仍过，但后续代理会按旧注释把 bug 改回去（例：`clientDeliveryKey` 已是 `jobId:attempts:outboxId`，注释与 `|| jobId` 回退仍教碰撞面）。清理比一开始写对更贵。
+
+### 必须遵守（新能力 / 替换路径时）
+
+1. **同 PR 删旧路径**  
+   新入口（函数 / 字段 / 探测 / 键格式）接上后，旧调用、旧参数（如已无调用方的 `enrichApiUser: false`）、未消费的常量 / barrel 导出、类型幽灵（如已删的 `ensureTransport` 钩子）**当场删**，勿「先兼容一轮」。
+
+2. **一条产品信号只留一处**  
+   - Wire / claim / complete：只发消费者真正读取的字段。内部 resolver 可用辅助布尔，**不要**再塞进 claim（例：claim 只留 `deliveryNote`，勿平行 `degradedFromPublish`）。  
+   - UI CTA：共用 `actionLabel` / `actionUrl`（或等价一对），禁止 `credentialAction*` 与 `action*` 双写再 fallback。  
+   - 文案常量：要么 popup/UI 读常量，要么删常量只留一处字符串——禁止 barrel 导出空转。
+
+3. **禁止「软兼容」盖住合同**  
+   - 必填契约（如 `clientDeliveryKey`、`checkSession`）→ **fail-closed**，禁止 `|| jobId` / 缺省 skip 假装成功。  
+   - Fallback 仅当产品仍明确支持旧客户端；否则删掉并改测例锁「缺了就失败」。
+
+4. **注释 / Plan / PRODUCT 与代码同次改**  
+   - 键格式、文件路径、桥 VERSION：**代码改了就改文档**；Plan 可写「落地于 0.7.x」，当前行为以 `manifest` / 源码为准，禁止验收清单永久钉死旧版本号当「仍是现状」。  
+   - `REFERENCES.md` / Plan 里已删文件路径（如 `header-rules.js`）必须改到新位置或标明 retired。
+
+5. **双 SoT 只保留有理由的**  
+   允许：Node claim 的 FEATURES JSON ↔ 扩展 `capabilities`（有对账测例）。  
+   禁止：无对账的平行派生（UI 同时读 `capabilities` 与已派生的 `features` 做同一判断；两套同义产品句无锁测）。
+
+6. **替换探测 / 会话后扫调用图**  
+   例：deliver 改走 `checkSession` 后，旧 `probeX(..., { light: true })` 选项若无调用方 → 删选项，勿留死分支。用 `rg` 确认符号引用数；测例锁「deliver 不调 sidebar 级探测」。
+
+### 自检（宣称完成前）
+
+- [ ] 本轮新增的符号，旧同义符号是否已无引用？  
+- [ ] claim/complete/UI 是否只消费一个字段表达同一事实？  
+- [ ] 是否存在「为了保险」的 `||` 回退会破坏新合同？  
+- [ ] 注释 / e2e 断言 / Plan 是否仍写旧格式或旧 VERSION？  
+- [ ] 扩展改动是否 bump VERSION，且文档不把旧桥号写成当前唯一真相？
+
+扩展侧补充清单见 [`apps/extension/AGENTS.md`](apps/extension/AGENTS.md)「改完收口」。
 
 ## 文档索引
 

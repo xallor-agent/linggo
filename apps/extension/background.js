@@ -13,6 +13,11 @@ import {
   getPlatform,
   listUiMeta,
 } from "./platforms/registry.js";
+import {
+  getCnblogsPatStatus,
+  saveCnblogsPat,
+} from "./platforms/cnblogs/pat.js";
+import { deliveryLog, readDeliveryLog } from "./platforms/shared/delivery-log.js";
 import { runPublishJob } from "./platforms/shared/publish-runtime.js";
 import {
   DEFAULT_API_CANDIDATES,
@@ -22,7 +27,7 @@ import {
 
 const DEFAULT_API = "http://127.0.0.1:5173";
 const ALARM = "linggo-tick";
-const VERSION = "0.7.22";
+const VERSION = "0.7.33";
 
 /** Open UI in the browser side panel when the toolbar icon is clicked. */
 if (chrome.sidePanel?.setPanelBehavior) {
@@ -84,14 +89,32 @@ async function publishJob(job) {
  * Best-effort complete so a down API does not leave the job stuck in claimed forever.
  */
 async function completeJob(payload) {
+  const t0 = Date.now();
+  await deliveryLog("job.complete.start", {
+    version: VERSION,
+    jobId: payload.jobId,
+    ok: payload.ok,
+  });
   try {
     await api("/api/extension/complete", {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    await deliveryLog("job.complete.done", {
+      version: VERSION,
+      jobId: payload.jobId,
+      ok: payload.ok,
+      ms: Date.now() - t0,
+    });
     return true;
   } catch (err) {
     console.error("[linggo] complete failed", err);
+    await deliveryLog("job.complete.error", {
+      version: VERSION,
+      jobId: payload.jobId,
+      ms: Date.now() - t0,
+      error: err instanceof Error ? err.message : String(err),
+    });
     return false;
   }
 }
@@ -128,6 +151,11 @@ async function connect() {
 }
 
 async function tick({ claim = true } = {}) {
+  const tickStarted = Date.now();
+  await deliveryLog("tick.start", {
+    version: VERSION,
+    claim,
+  });
   try {
     await resolveApiBase({ forceDiscover: true });
     await api("/api/extension/heartbeat", {
@@ -145,12 +173,29 @@ async function tick({ claim = true } = {}) {
         lastError: null,
         lastResult: "connected",
       });
+      await deliveryLog("tick.done", {
+        version: VERSION,
+        claimed: 0,
+        result: "connected",
+        ms: Date.now() - tickStarted,
+      });
       return { ok: true, connected: true, claimed: 0, result: "connected" };
     }
 
+    const claimStarted = Date.now();
     const { jobs } = await api("/api/extension/claim", {
       method: "POST",
       body: JSON.stringify({ limit: 2 }),
+    });
+    await deliveryLog("claim.response", {
+      version: VERSION,
+      count: jobs?.length || 0,
+      ms: Date.now() - claimStarted,
+      jobs: (jobs || []).map((j) => ({
+        jobId: j.jobId,
+        platform: j.platform,
+        deliveryMode: j.deliveryMode,
+      })),
     });
 
     if (!jobs?.length) {
@@ -159,23 +204,47 @@ async function tick({ claim = true } = {}) {
         lastError: null,
         lastResult: "idle",
       });
+      await deliveryLog("tick.done", {
+        version: VERSION,
+        claimed: 0,
+        result: "idle",
+        ms: Date.now() - tickStarted,
+      });
       return { ok: true, connected: true, claimed: 0, result: "idle" };
     }
 
     let lastResult = "idle";
     let lastPublishError = null;
     for (const job of jobs) {
+      const jobStarted = Date.now();
+      await deliveryLog("job.start", {
+        version: VERSION,
+        jobId: job.jobId,
+        platform: job.platform,
+        deliveryMode: job.deliveryMode,
+        clientDeliveryKey: job.clientDeliveryKey,
+      });
       try {
         const {
           result,
           effectiveMode,
           deliveryNote,
+          degraded,
         } = await publishJob(job);
-        const noteParts = [
-          job.deliveryNote,
-          deliveryNote,
-          ...(result.warnings || []),
-        ].filter(Boolean);
+        await deliveryLog("job.deliver.done", {
+          version: VERSION,
+          jobId: job.jobId,
+          platform: job.platform,
+          ms: Date.now() - jobStarted,
+          effectiveMode,
+          degraded: Boolean(degraded),
+          published: Boolean(result.published),
+          externalId: result.externalId,
+          hasDeliveryNote: Boolean(deliveryNote || job.deliveryNote),
+        });
+        // Soft tips: delivery notes stay on `note`; media soft-fails stay on `warnings`
+        // only — completeExtensionJob joins + dedupes once (do not expand warnings into note).
+        const noteParts = [job.deliveryNote, deliveryNote].filter(Boolean);
         const completed = await completeJob({
           jobId: job.jobId,
           outboxId: job.outboxId,
@@ -203,6 +272,13 @@ async function tick({ claim = true } = {}) {
         const message = err instanceof Error ? err.message : String(err);
         lastPublishError = message;
         lastResult = "failed";
+        await deliveryLog("job.deliver.error", {
+          version: VERSION,
+          jobId: job.jobId,
+          platform: job.platform,
+          ms: Date.now() - jobStarted,
+          error: message,
+        });
         const completed = await completeJob({
           jobId: job.jobId,
           outboxId: job.outboxId,
@@ -219,6 +295,13 @@ async function tick({ claim = true } = {}) {
         });
       }
     }
+    await deliveryLog("tick.done", {
+      version: VERSION,
+      claimed: jobs.length,
+      result: lastResult,
+      error: lastPublishError || undefined,
+      ms: Date.now() - tickStarted,
+    });
     if (lastPublishError) {
       return {
         ok: false,
@@ -237,6 +320,11 @@ async function tick({ claim = true } = {}) {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("[linggo]", message);
+    await deliveryLog("tick.error", {
+      version: VERSION,
+      error: message,
+      ms: Date.now() - tickStarted,
+    });
     await chrome.storage.local.set({
       lastTickAt: new Date().toISOString(),
       lastError: message,
@@ -305,8 +393,43 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       .then(sendResponse);
     return true;
   }
+  if (msg?.type === "get-delivery-log") {
+    void readDeliveryLog()
+      .then((entries) => sendResponse({ ok: true, entries }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          entries: [],
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    return true;
+  }
   if (msg?.type === "set-api") {
     void chrome.storage.local.set({ apiBase: msg.apiBase }).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (msg?.type === "get-cnblogs-pat-status") {
+    void getCnblogsPatStatus()
+      .then((status) => sendResponse({ ok: true, status }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          status: "none",
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
+    return true;
+  }
+  if (msg?.type === "set-cnblogs-pat") {
+    void saveCnblogsPat(String(msg.token || ""))
+      .then((status) => sendResponse({ ok: true, status }))
+      .catch((err) =>
+        sendResponse({
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        }),
+      );
     return true;
   }
 });

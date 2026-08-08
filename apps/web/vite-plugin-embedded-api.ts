@@ -20,7 +20,11 @@ export function embeddedApiPlugin(): Plugin {
       }
 
       const { openDb } = await import("@linggo/db");
-      const { ApplicationService, wireDefaultIntegrations } = await import("@linggo/application");
+      const {
+        ApplicationService,
+        appendExtensionDeliveryLog,
+        wireDefaultIntegrations,
+      } = await import("@linggo/application");
       const { createLibraryRoutes } = await import("../api/src/library-routes.ts");
 
       const dbPath = process.env.LINGGO_DB_PATH ?? path.join(repoRoot, "data", "linggo.db");
@@ -32,6 +36,7 @@ export function embeddedApiPlugin(): Plugin {
       await svc.ensureDefaultTenant();
 
       const hono = createLibraryRoutes(svc);
+      const deliveryLogOpts = { dbPath };
 
       // Publish / extension bridge (same contract as apps/api — so Vite-only or dual-port both work)
       hono.get("/api/extension/status", (c) => c.json(svc.extensionStatus()));
@@ -43,13 +48,39 @@ export function embeddedApiPlugin(): Plugin {
         return c.json({ ok: true, ...svc.extensionStatus() });
       });
       hono.post("/api/extension/claim", async (c) => {
+        const t0 = Date.now();
         try {
           const body = await c.req
             .json<{ limit?: number }>()
             .catch(() => ({}) as { limit?: number });
           const jobs = await svc.claimExtensionJobs(body.limit ?? 3);
+          appendExtensionDeliveryLog(
+            [
+              {
+                stage: "api.claim",
+                count: jobs.length,
+                ms: Date.now() - t0,
+                jobs: jobs.map((j) => ({
+                  jobId: j.jobId,
+                  platform: j.platform,
+                  deliveryMode: j.deliveryMode,
+                })),
+              },
+            ],
+            { ...deliveryLogOpts, source: "api" },
+          );
           return c.json({ jobs });
         } catch (err) {
+          appendExtensionDeliveryLog(
+            [
+              {
+                stage: "api.claim.error",
+                ms: Date.now() - t0,
+                error: err instanceof Error ? err.message : String(err),
+              },
+            ],
+            { ...deliveryLogOpts, source: "api" },
+          );
           return c.json(
             { error: err instanceof Error ? err.message : "claim failed" },
             500,
@@ -57,6 +88,7 @@ export function embeddedApiPlugin(): Plugin {
         }
       });
       hono.post("/api/extension/complete", async (c) => {
+        const t0 = Date.now();
         try {
           const body = await c.req.json<{
             jobId: string;
@@ -66,12 +98,57 @@ export function embeddedApiPlugin(): Plugin {
             draftUrl?: string;
             published?: boolean;
             error?: string;
+            note?: string;
+            warnings?: string[];
           }>();
           await svc.completeExtensionJob(body);
+          appendExtensionDeliveryLog(
+            [
+              {
+                stage: "api.complete",
+                ms: Date.now() - t0,
+                jobId: body.jobId,
+                ok: body.ok,
+                published: Boolean(body.published),
+                externalId: body.externalId,
+                error: body.error,
+              },
+            ],
+            { ...deliveryLogOpts, source: "api" },
+          );
           return c.json({ ok: true });
         } catch (err) {
+          appendExtensionDeliveryLog(
+            [
+              {
+                stage: "api.complete.error",
+                ms: Date.now() - t0,
+                error: err instanceof Error ? err.message : String(err),
+              },
+            ],
+            { ...deliveryLogOpts, source: "api" },
+          );
           return c.json(
             { error: err instanceof Error ? err.message : "complete failed" },
+            400,
+          );
+        }
+      });
+      hono.post("/api/extension/delivery-log", async (c) => {
+        try {
+          const body = await c.req.json<{
+            source?: string;
+            version?: string;
+            entries?: Array<Record<string, unknown> & { stage: string }>;
+          }>();
+          const result = appendExtensionDeliveryLog(body.entries || [], {
+            ...deliveryLogOpts,
+            source: body.source || "extension",
+          });
+          return c.json({ ok: result.ok, wrote: result.wrote, path: result.path });
+        } catch (err) {
+          return c.json(
+            { error: err instanceof Error ? err.message : "delivery-log failed" },
             400,
           );
         }

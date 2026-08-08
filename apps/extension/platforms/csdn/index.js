@@ -12,7 +12,8 @@
  * same saveArticle fields documented by community tooling (acedata / blog research).
  */
 
-import { applyMediaProvider } from "../media/apply.js";
+import { assertDeliverSession } from "../shared/deliver-session.js";
+import { packDeliverWarnings, prepareDeliverMedia } from "../shared/deliver-prepare.js";
 import { cookieValue, fetchJsonWithCreds, pickHumanLabel } from "../shared/probe.js";
 import { signCsdnRequest } from "./sign.js";
 
@@ -112,9 +113,23 @@ export const csdn = {
     return { ok: false, error: "not logged in — open csdn.net and sign in" };
   },
 
+  /** Deliver-time: cookies only (skip signed getBaseInfo). */
+  async checkSession() {
+    const userNick = await cookieValue({
+      urls: ["https://www.csdn.net/", "https://blog.csdn.net/", "https://editor.csdn.net/"],
+      names: ["UserNick"],
+    });
+    const userName = await cookieValue({
+      urls: ["https://www.csdn.net/", "https://blog.csdn.net/", "https://editor.csdn.net/"],
+      names: ["UserName"],
+    });
+    const labeled = resolveCsdnAuthLabel({ api: null, userNick, userName });
+    if (labeled) return labeled;
+    return { ok: false, error: "not logged in — open csdn.net and sign in" };
+  },
+
   async deliver(job) {
-    const auth = await this.checkAuth();
-    if (!auth.ok) throw new Error(auth.error || "csdn not logged in");
+    const auth = await assertDeliverSession(this);
 
     const draftOnly = job.deliveryMode === "draft";
     let markdown = String(job.contentMarkdown || "").trim();
@@ -127,10 +142,10 @@ export const csdn = {
       throw new Error("csdn deliver requires contentHtml (rendered) from Linggo claim");
     }
 
-    const media = await applyMediaProvider(this.mediaProviderId, { markdown, html });
+    const media = await prepareDeliverMedia(this, { markdown, html });
     markdown = media.markdown !== undefined ? String(media.markdown) : markdown;
     html = media.html !== undefined ? String(media.html) : html;
-    const mediaWarnings = media.warnings;
+    const mediaWarnings = packDeliverWarnings(media.warnings);
 
     const apiPath = "/blog-console-api/v3/mdeditor/saveArticle";
     const headers = await signCsdnRequest(apiPath, "POST");
@@ -185,7 +200,7 @@ export const csdn = {
         draftUrl,
         articleUrl: draftUrl,
         published: false,
-        warnings: mediaWarnings.length ? mediaWarnings : undefined,
+        warnings: mediaWarnings,
       };
     }
 
@@ -199,7 +214,7 @@ export const csdn = {
       draftUrl: articleUrl,
       articleUrl,
       published: true,
-      warnings: mediaWarnings.length ? mediaWarnings : undefined,
+      warnings: mediaWarnings,
     };
   },
 };

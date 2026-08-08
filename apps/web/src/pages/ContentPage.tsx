@@ -156,6 +156,10 @@ export function ContentPage() {
   const [renameProjectValue, setRenameProjectValue] = useState("");
   const [jianshuNotebookId, setJianshuNotebookId] = useState("");
   const [jianshuNotebookName, setJianshuNotebookName] = useState("");
+  const [juejinCategoryId, setJuejinCategoryId] = useState("");
+  const [juejinCategoryName, setJuejinCategoryName] = useState("");
+  const [juejinColumnId, setJuejinColumnId] = useState("");
+  const [juejinColumnName, setJuejinColumnName] = useState("");
   const [deleteProjectOpen, setDeleteProjectOpen] = useState(false);
   const [deleteProjectId, setDeleteProjectId] = useState("");
   const [deleteProjectName, setDeleteProjectName] = useState("");
@@ -297,6 +301,10 @@ export function ContentPage() {
     setRenameProjectValue(name);
     setJianshuNotebookId("");
     setJianshuNotebookName("");
+    setJuejinCategoryId("");
+    setJuejinCategoryName("");
+    setJuejinColumnId("");
+    setJuejinColumnName("");
     setRenameProjectOpen(true);
     try {
       const targets = await apiListProjectPlatformTargets(projectId);
@@ -306,6 +314,20 @@ export function ContentPage() {
       if (nb) {
         setJianshuNotebookId(nb.remoteId);
         setJianshuNotebookName(nb.remoteName ?? "");
+      }
+      const cat = targets.find(
+        (t) => t.platform === "juejin" && t.containerKind === "category",
+      );
+      if (cat) {
+        setJuejinCategoryId(cat.remoteId);
+        setJuejinCategoryName(cat.remoteName ?? "");
+      }
+      const col = targets.find(
+        (t) => t.platform === "juejin" && t.containerKind === "column",
+      );
+      if (col) {
+        setJuejinColumnId(col.remoteId);
+        setJuejinColumnName(col.remoteName ?? "");
       }
     } catch {
       /* non-blocking: name rename still works */
@@ -323,8 +345,22 @@ export function ContentPage() {
         remoteId: jianshuNotebookId.trim(),
         remoteName: jianshuNotebookName.trim() || null,
       });
+      await apiUpsertProjectPlatformTarget({
+        projectId: renameProjectId,
+        platform: "juejin",
+        containerKind: "category",
+        remoteId: juejinCategoryId.trim(),
+        remoteName: juejinCategoryName.trim() || null,
+      });
+      await apiUpsertProjectPlatformTarget({
+        projectId: renameProjectId,
+        platform: "juejin",
+        containerKind: "column",
+        remoteId: juejinColumnId.trim(),
+        remoteName: juejinColumnName.trim() || null,
+      });
     } catch (err) {
-      toast(err instanceof Error ? err.message : "简书文集绑定保存失败");
+      toast(err instanceof Error ? err.message : "平台落点绑定保存失败");
       return;
     }
     setRenameProjectOpen(false);
@@ -882,13 +918,13 @@ export function ContentPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Project settings (name + jianshu notebook bind) */}
+      {/* Project settings (name + platform landing binds) */}
       <Dialog open={renameProjectOpen} onOpenChange={setRenameProjectOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>项目设置</DialogTitle>
             <DialogDescription>
-              修改名称；可选绑定简书文集 ID（在简书作家后台 URL 或列表接口中查看）。未绑定则投递默认第一个文集。
+              修改名称；可选粘贴平台落点 ID。未绑定：简书默认首个文集；掘金分类为 0、专栏为空（直发才带专栏）。
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -904,9 +940,29 @@ export function ContentPage() {
             onChange={(e) => setJianshuNotebookId(e.target.value)}
           />
           <Input
-            placeholder="文集名称（可选，仅展示）"
+            placeholder="简书文集名称（可选，仅展示）"
             value={jianshuNotebookName}
             onChange={(e) => setJianshuNotebookName(e.target.value)}
+          />
+          <Input
+            placeholder="掘金分类 ID（可留空）"
+            value={juejinCategoryId}
+            onChange={(e) => setJuejinCategoryId(e.target.value)}
+          />
+          <Input
+            placeholder="掘金分类名称（可选，仅展示）"
+            value={juejinCategoryName}
+            onChange={(e) => setJuejinCategoryName(e.target.value)}
+          />
+          <Input
+            placeholder="掘金专栏 ID（可留空；仅直发）"
+            value={juejinColumnId}
+            onChange={(e) => setJuejinColumnId(e.target.value)}
+          />
+          <Input
+            placeholder="掘金专栏名称（可选，仅展示）"
+            value={juejinColumnName}
+            onChange={(e) => setJuejinColumnName(e.target.value)}
           />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setRenameProjectOpen(false)}>

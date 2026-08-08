@@ -1,6 +1,6 @@
 /**
  * Cnblogs identity + write-gate probes (sidebar SoT).
- * Deliver must not replay write-gate; use probeCnblogsLogin({ enrichApiUser: false }).
+ * Deliver uses probeCnblogsSession / checkSession — not probeCnblogsLogin or write-gate.
  */
 
 import {
@@ -12,6 +12,7 @@ import {
 import { ensureTransportSpec } from "../shared/transport.js";
 import {
   CNBLOGS_BLOG_PROBE_TITLE,
+  CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
   CNBLOGS_WRITE_GATE_TIMEOUT_MS,
 } from "./constants.js";
 import { parseCnblogsApiErrors } from "./errors.js";
@@ -19,6 +20,7 @@ import {
   deleteCnblogsDraft,
   getXsrfToken,
   postCnblogsDraft,
+  readXsrfFromCookies,
 } from "./write.js";
 
 /**
@@ -57,12 +59,14 @@ async function probeAccountUserInfo() {
   try {
     const [htmlProbe, jsonProbe] = await Promise.all([
       fetchTextWithCreds("https://account.cnblogs.com/user/userinfo", {
+        timeoutMs: CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
         headers: {
           Accept: "text/html, */*;q=0.01",
           Referer: "https://www.cnblogs.com/",
         },
       }).catch(() => null),
       fetchJsonWithCreds("https://account.cnblogs.com/user/userinfo", {
+        timeoutMs: CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
         headers: {
           Accept: "application/json",
           Referer: "https://www.cnblogs.com/",
@@ -166,6 +170,7 @@ export function resolveCnblogsAuthLabel(parts) {
 async function probeApiUser() {
   try {
     const { ok, status, json } = await fetchJsonWithCreds("https://i.cnblogs.com/api/user", {
+      timeoutMs: CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
       headers: { Referer: "https://i.cnblogs.com/" },
     });
     if (status === 401 || status === 403 || !ok) return null;
@@ -205,6 +210,7 @@ async function probeHomeCurrentUserInfo() {
   try {
     const { ok, text } = await fetchTextWithCreds(
       "https://home.cnblogs.com/user/CurrentUserInfo",
+      { timeoutMs: CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS },
     );
     if (!ok) return null;
     if (/onclick=["']return login\(\)/i.test(text) && !/\/u\//i.test(text)) {
@@ -252,18 +258,53 @@ async function probeLoginCookies() {
 }
 
 /**
- * Login / nick. Deliver must use enrichApiUser:false (no community-absent api/user).
- * @param {{ enrichApiUser?: boolean }} [opts]
+ * Deliver-time identity only (cookie). No account HTML / home / api/user.
+ * Sidebar still uses probeCnblogsLogin + write-gate.
+ */
+export async function probeCnblogsSession() {
+  return (
+    (await probeLoginCookies()) || {
+      ok: false,
+      error: "not logged in — open cnblogs.com and sign in",
+    }
+  );
+}
+
+/**
+ * Login / nick for sidebar (includes optional api/user nick enrichment).
+ * Deliver must use probeCnblogsSession — never this.
  * @returns {Promise<import('../types.js').AuthResult>}
  */
-export async function probeCnblogsLogin(opts = {}) {
-  const enrichApiUser = opts.enrichApiUser !== false;
-  // Parallel identity probes — sequential account→api→home added ~1–2 RTT for little gain.
-  const [account, api, home] = await Promise.all([
-    probeAccountUserInfo(),
-    enrichApiUser ? probeApiUser() : Promise.resolve(null),
-    probeHomeCurrentUserInfo(),
-  ]);
+export async function probeCnblogsLogin() {
+  // Account is primary nick; api/home enrich with a short budget so a slow
+  // enrichment host does not stall sidebar when account already labeled.
+  const accountPromise = probeAccountUserInfo();
+  const apiPromise = probeApiUser();
+  const homePromise = probeHomeCurrentUserInfo();
+
+  const account = await accountPromise;
+  /** @type {{ id?: string, name?: string, displayName?: string, blogApp?: string } | null} */
+  let api = null;
+  /** @type {{ name: string } | null} */
+  let home = null;
+
+  if (account?.displayName || account?.blogApp) {
+    try {
+      const enrich = await raceTimeout(
+        Promise.all([apiPromise, homePromise]),
+        Math.min(800, CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS),
+      );
+      api = enrich[0];
+      home = enrich[1];
+    } catch {
+      // Timed out — keep account nick; enrichment continues unused.
+      void apiPromise.catch(() => null);
+      void homePromise.catch(() => null);
+    }
+  } else {
+    [api, home] = await Promise.all([apiPromise, homePromise]);
+  }
+
   return (
     resolveCnblogsAuthLabel({ account, api, home }) ||
     (await probeLoginCookies()) || {
@@ -290,10 +331,14 @@ export function detectCnblogsBlogOpened(text) {
 }
 
 /**
- * Pure decision for sidebar write-gate probe. Locked by unit tests against live fixtures.
+ * Pure decision for write-gate probe body. Locked by live fixtures.
+ *
+ * `unknown` = no hard signal (not 未开通 / not 401 / not positive id|whitelist).
+ * Sidebar must NOT surface `unknown` as「待确认」— map to ready (optimistic);
+ * deliver remains fail-closed with product errors.
  *
  * @param {{ status: number, text?: string, ok?: boolean, json?: any }} res
- * @returns {'opened'|'not_opened'|'need_login'|'inconclusive'}
+ * @returns {'opened'|'not_opened'|'need_login'|'unknown'}
  */
 export function interpretCnblogsBlogProbeResponse(res) {
   const status = Number(res?.status) || 0;
@@ -301,13 +346,13 @@ export function interpretCnblogsBlogProbeResponse(res) {
   if (detectCnblogsBlogOpened(text) === false) return "not_opened";
   if (status === 401) return "need_login";
   if (status === 403) {
-    // Explicit 未开通 already returned not_opened; other 403 → unknown.
-    return "inconclusive";
+    // Explicit 未开通 already returned not_opened; other 403 → unknown (not need_blog).
+    return "unknown";
   }
 
   const business = parseCnblogsApiErrors(text);
-  // Empty-title must never mean blog-open (0.7.12 regression).
-  if (/标题不能为空|标题.*必填|title.*required/i.test(business)) return "inconclusive";
+  // Empty-title must never mean blog-open (0.7.12 regression) — still not a positive.
+  if (/标题不能为空|标题.*必填|title.*required/i.test(business)) return "unknown";
 
   if (res?.ok && res?.json?.id) return "opened";
 
@@ -316,15 +361,18 @@ export function interpretCnblogsBlogProbeResponse(res) {
     return "opened";
   }
 
-  return "inconclusive";
+  return "unknown";
 }
 
 /**
- * Write-ready probe for draft platforms. Same POST shape as deliver.
- * HTML-only "opened" hints never promote when write probe is missing/inconclusive.
+ * Write-gate for sidebar. Hard negatives only: need_blog / need_login / need_reload.
+ * Gray zone (no XSRF, timeout, unknown 4xx) → ready so PAT「仅草稿/配置令牌」can show.
+ *
+ * Hot path: cookie XSRF ∥ posts/edit — start POST before edit settles when cookie present.
+ * HTML「未开通」still wins if edit returns need_blog (probe POST may already be in flight).
  *
  * @param {{ dnrOk?: boolean }} [opts]  Pass precomputed DNR result from checkAuth overlap.
- * @returns {Promise<{ kind: 'ready'|'need_blog'|'need_login'|'need_reload'|'inconclusive' }>}
+ * @returns {Promise<{ kind: 'ready'|'need_blog'|'need_login'|'need_reload' }>}
  */
 export async function probeCnblogsWriteGate(opts = {}) {
   try {
@@ -335,19 +383,48 @@ export async function probeCnblogsWriteGate(opts = {}) {
       return { kind: "need_reload" };
     }
 
-    // One posts/edit warm: HTML「未开通」short-circuit + XSRF cookie.
-    const page = await fetchTextWithCreds("https://i.cnblogs.com/posts/edit").catch(() => null);
+    const pagePromise = fetchTextWithCreds("https://i.cnblogs.com/posts/edit", {
+      timeoutMs: CNBLOGS_SIDEBAR_FETCH_TIMEOUT_MS,
+    }).catch(() => null);
+    const earlyXsrf = await readXsrfFromCookies();
+
+    /** @type {Promise<Awaited<ReturnType<typeof postCnblogsDraft>>> | null} */
+    let postPromise = null;
+    if (earlyXsrf) {
+      postPromise = postCnblogsDraft({
+        title: CNBLOGS_BLOG_PROBE_TITLE,
+        postBody: CNBLOGS_BLOG_PROBE_TITLE,
+        xsrf: earlyXsrf,
+      });
+    }
+
+    const page = await pagePromise;
     const fromHtml = page?.text ? detectCnblogsBlogOpened(page.text) : null;
-    if (fromHtml === false) return { kind: "need_blog" };
+    if (fromHtml === false) {
+      // Soft-cancel: ignore in-flight probe; DELETE if it created a draft.
+      if (postPromise) {
+        void postPromise.then((posted) => {
+          if (posted?.ok && posted.json?.id && earlyXsrf) {
+            void deleteCnblogsDraft(posted.json.id, earlyXsrf);
+          }
+        });
+      }
+      return { kind: "need_blog" };
+    }
 
-    const xsrf = await getXsrfToken({ warmed: Boolean(page) });
-    if (!xsrf) return { kind: "inconclusive" };
+    const xsrf = earlyXsrf || (await getXsrfToken({ warmed: Boolean(page) }));
+    if (!xsrf) {
+      console.warn("[linggo-ext] cnblogs write-gate: no XSRF → optimistic ready");
+      return { kind: "ready" };
+    }
 
-    const posted = await postCnblogsDraft({
-      title: CNBLOGS_BLOG_PROBE_TITLE,
-      postBody: CNBLOGS_BLOG_PROBE_TITLE,
-      xsrf,
-    });
+    const posted = postPromise
+      ? await postPromise
+      : await postCnblogsDraft({
+          title: CNBLOGS_BLOG_PROBE_TITLE,
+          postBody: CNBLOGS_BLOG_PROBE_TITLE,
+          xsrf,
+        });
 
     const verdict = interpretCnblogsBlogProbeResponse(posted);
     if (posted.ok && posted.json?.id) {
@@ -359,10 +436,13 @@ export async function probeCnblogsWriteGate(opts = {}) {
     if (verdict === "opened") return { kind: "ready" };
     if (verdict === "not_opened") return { kind: "need_blog" };
     if (verdict === "need_login") return { kind: "need_login" };
-    return { kind: "inconclusive" };
+    console.warn("[linggo-ext] cnblogs write-gate unknown → optimistic ready", {
+      status: posted.status,
+    });
+    return { kind: "ready" };
   } catch (err) {
-    console.warn("[linggo-ext] cnblogs write-gate probe", err);
-    return { kind: "inconclusive" };
+    console.warn("[linggo-ext] cnblogs write-gate probe error → optimistic ready", err);
+    return { kind: "ready" };
   }
 }
 
@@ -375,8 +455,8 @@ export async function probeCnblogsWriteGateWithTimeout(opts = {}) {
     );
   } catch (err) {
     if (err instanceof Error && err.message === "cnblogs-probe-timeout") {
-      console.warn("[linggo-ext] cnblogs write-gate timed out");
-      return { kind: "inconclusive" };
+      console.warn("[linggo-ext] cnblogs write-gate timed out → optimistic ready");
+      return { kind: "ready" };
     }
     throw err;
   }

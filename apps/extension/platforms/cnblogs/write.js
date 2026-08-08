@@ -2,7 +2,11 @@
  * Cnblogs write path — POST /api/posts + XSRF (community control flow).
  */
 
-import { fetchJsonWithCreds, fetchTextWithCreds } from "../shared/probe.js";
+import {
+  DELIVER_FETCH_TIMEOUT_MS,
+  fetchJsonWithCreds,
+  fetchTextWithCreds,
+} from "../shared/probe.js";
 import { CNBLOGS_USING_EDITOR_ID, CNBLOGS_XSRF_DOMAINS } from "./constants.js";
 
 /**
@@ -26,6 +30,7 @@ export async function postCnblogsDraft(opts) {
 
   const res = await fetchJsonWithCreds("https://i.cnblogs.com/api/posts", {
     method: "POST",
+    timeoutMs: DELIVER_FETCH_TIMEOUT_MS,
     headers: {
       "Content-Type": "application/json",
       "x-xsrf-token": xsrf,
@@ -111,17 +116,12 @@ export function pickRawCnblogsXsrf(cookies, domainOrder = CNBLOGS_XSRF_DOMAINS) 
 }
 
 /**
- * Community getXsrfToken: warm posts/edit, then domain getAll — raw value.
- * Fail closed if getAll unavailable (url cookie API may decode %2B).
- * @param {{ warmed?: boolean }} [opts]
+ * Read raw XSRF via cookies.getAll (fail closed if unavailable — url API may decode %2B).
+ * Exported for sidebar write-gate to overlap cookie read with posts/edit.
+ * @returns {Promise<string|null>}
  */
-export async function getXsrfToken(opts = {}) {
-  if (!opts.warmed) {
-    await fetchTextWithCreds("https://i.cnblogs.com/posts/edit").catch(() => null);
-  }
-
+export async function readXsrfFromCookies() {
   if (!chrome.cookies?.getAll) return null;
-
   try {
     for (const domain of CNBLOGS_XSRF_DOMAINS) {
       const list = await chrome.cookies.getAll({ domain, name: "XSRF-TOKEN" });
@@ -137,6 +137,26 @@ export async function getXsrfToken(opts = {}) {
 }
 
 /**
+ * XSRF for write path:
+ * - Prefer existing cookie (deliver hot path — skip posts/edit when possible)
+ * - Warm posts/edit only when cookie missing (or caller already warmed write-gate)
+ * @param {{ warmed?: boolean }} [opts]
+ */
+export async function getXsrfToken(opts = {}) {
+  if (opts.warmed) {
+    return readXsrfFromCookies();
+  }
+
+  const existing = await readXsrfFromCookies();
+  if (existing) return existing;
+
+  await fetchTextWithCreds("https://i.cnblogs.com/posts/edit", {
+    timeoutMs: DELIVER_FETCH_TIMEOUT_MS,
+  }).catch(() => null);
+  return readXsrfFromCookies();
+}
+
+/**
  * @param {string|number} postId
  * @param {string} xsrf
  */
@@ -145,6 +165,7 @@ export async function deleteCnblogsDraft(postId, xsrf) {
     try {
       const res = await fetchJsonWithCreds(`https://i.cnblogs.com/api/posts/${postId}`, {
         method: "DELETE",
+        timeoutMs: DELIVER_FETCH_TIMEOUT_MS,
         headers: {
           "Content-Type": "application/json",
           "x-xsrf-token": xsrf,

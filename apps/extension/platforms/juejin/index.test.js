@@ -7,7 +7,9 @@ import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  JUEJIN_AID,
   formatJuejinWriteError,
+  juejinApiUrl,
   makeJuejinBrief,
   parseJuejinApiError,
   parseJuejinCsrfWareToken,
@@ -23,6 +25,25 @@ describe("juejin source locks (anti fake-green)", () => {
     assert.doesNotMatch(deliver[0], /写会话未就绪|还没有开通|probeApiUser/);
     assert.doesNotMatch(deliver[0], /ensureTransport\s*\(/);
     assert.match(deliver[0], /ensureTransportSpec\s*\(\s*["']juejin["']\s*\)/);
+  });
+
+  it("auth probe uses juejinApiUrl (aid required — bare path → 参数错误假需登录)", () => {
+    const src = readFileSync(srcPath, "utf8");
+    assert.match(src, /juejinApiUrl\(\s*["']\/user_api\/v1\/user\/get["']/);
+    assert.doesNotMatch(
+      src,
+      /fetchJsonWithCreds\(\s*["']https:\/\/api\.juejin\.cn\/user_api\/v1\/user\/get["']/,
+    );
+  });
+});
+
+describe("juejinApiUrl", () => {
+  it("always appends aid=2608 and spider=0", () => {
+    const u = new URL(juejinApiUrl("/user_api/v1/user/get"));
+    assert.equal(u.origin, "https://api.juejin.cn");
+    assert.equal(u.pathname, "/user_api/v1/user/get");
+    assert.equal(u.searchParams.get("aid"), JUEJIN_AID);
+    assert.equal(u.searchParams.get("spider"), "0");
   });
 });
 

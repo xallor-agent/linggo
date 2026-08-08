@@ -67,3 +67,27 @@ test("jianshu claim: unmapped project → no taxonomy (adapter defaults)", async
   assert.ok(job);
   assert.equal(job.taxonomy, undefined);
 });
+
+test("juejin claim: unmapped project omits taxonomy (adapter defaults)", async () => {
+  const svc = tempSvc();
+  await svc.ensureDefaultTenant();
+  svc.updateSettings({ bestEffortDelivery: "draft" });
+
+  const project = await svc.createProject({ name: "掘金无映射" });
+  const content = await svc.createLibraryContent({
+    projectId: project.id,
+    title: "掘金无映射",
+    bodyMarkdown: "正文",
+  });
+  await svc.publishFromLibrary({
+    contentId: content.id,
+    platforms: ["juejin"],
+    actor: "e2e",
+  });
+
+  const claimed = await svc.claimExtensionJobs(5);
+  const job = claimed.find((j) => j.platform === "juejin");
+  assert.ok(job);
+  assert.equal(job.taxonomy, undefined);
+  assert.equal(job.deliveryMode, "draft");
+});

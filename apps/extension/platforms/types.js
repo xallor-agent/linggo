@@ -20,19 +20,25 @@
  * @property {boolean} draft
  * @property {boolean} publish
  * @property {boolean} mediaUpload   true when browser-side MediaProvider is wired (or interim override)
- * @property {boolean} taxonomy      true when deliver consumes job.taxonomy (not “can list”)
+ * @property {boolean} taxonomy      true when deliver **reads** job.taxonomy (not “claim already fills” / not “can list”)
  *
  * @typedef {'ok' | 'need_login' | 'need_setup' | 'server' | 'unchecked' | 'checking'} UiAuthKind
+ *
+ * @typedef {'none' | 'present' | 'invalid'} PublishCredentialStatus
+ *   Runtime credential availability (extension SoT). Distinct from features.publish (capability).
  *
  * @typedef {Object} AuthResult
  * @property {boolean} ok
  * @property {string} [name]
  * @property {string} [id]
  * @property {string} [error]
- * @property {'need_blog' | 'inconclusive' | 'need_reload'} [code]
- *   need_blog = blog not opened; inconclusive = write probe unknown;
- *   need_reload = extension transport (e.g. DNR) not ready
- * @property {string} [setupUrl]    「去开通 / 打开后台 / 打开扩展页」target
+ * @property {'need_blog' | 'need_reload'} [code]
+ *   need_blog = blog not opened; need_reload = extension transport (e.g. DNR) not ready.
+ *   No inconclusive/「待确认」— gray write probes are optimistic ready + PAT UI.
+ * @property {string} [setupUrl]    「去开通 / 打开扩展页」target
+ * @property {PublishCredentialStatus} [publishCredentialStatus]
+ * @property {string} [actionLabel]  e.g. 配置令牌 / 重新配置 (ok + credential CTA)
+ * @property {string} [actionUrl]
  *
  * @typedef {Object} DeliverResult
  * @property {string} externalId
@@ -40,6 +46,7 @@
  * @property {string} [articleUrl]
  * @property {boolean} [published]
  * @property {string[]} [warnings]  non-fatal (e.g. media soft-fail); surfaced via complete note
+ * @property {string} [deliveryNote]  soft tip when adapter degraded (e.g. missing PAT → draft)
  *
  * @typedef {Object} DeliveryTaxonomy
  * @property {string} [categoryId]
@@ -55,7 +62,7 @@
  * @property {string} contentHtml
  * @property {string} [contentMarkdown]  CSDN saveArticle.markdowncontent / juejin mark_content
  * @property {'draft' | 'publish' | string} [deliveryMode]
- * @property {string} [clientDeliveryKey]  claim/outbox key for idempotency tests / future dedupe
+ * @property {string} clientDeliveryKey  claim SoT: jobId:attempts:outboxId (required for SW guard)
  * @property {DeliveryTaxonomy} [taxonomy]  pre-resolved by application; adapter must not list/resolve projects
  *
  * @typedef {Object} PlatformAdapter
@@ -70,8 +77,9 @@
  * @property {string} [transportSpecId]  declarative DNR spec in shared/transport.js
  * @property {string} [mediaProviderId]  browser MediaProvider id in platforms/media/
  * @property {Partial<PlatformFeatures>} [features]  overrides merged onto capability-derived features
- * @property {() => Promise<boolean>} [ensureTransport]  optional; prefer transportSpecId
- * @property {() => Promise<AuthResult>} [checkAuth]
+ * @property {() => Promise<AuthResult>} [checkAuth]  Sidebar / full probe (nick, write-gate, DNR UX)
+ * @property {() => Promise<AuthResult>} [checkSession]
+ *   Deliver-time light gate (cookie / one cheap call). Required when deliver is implemented.
  * @property {(job: DeliverJob) => Promise<DeliverResult>} [deliver]
  *
  * @typedef {Object} UiPlatformMeta
@@ -90,15 +98,16 @@
  * @property {string} [error]
  * @property {string} [actionUrl]
  * @property {string} [actionLabel]
- * @property {'blog' | 'confirm' | 'reload'} [setupKind]  Subtype when kind=need_setup
+ * @property {'blog' | 'reload'} [setupKind]  Subtype when kind=need_setup
+ * @property {PublishCredentialStatus} [publishCredentialStatus]
  *
  * @typedef {Object} MediaProvider
  * @property {string} id
  * @property {(input: { markdown?: string, html?: string }) => Promise<{ markdown?: string, html?: string, warnings?: string[] }>} materialize
  *   Soft-fail contract: upload errors → warnings + keep original src (never abort article).
  *   Process markdown and/or html as needed; unused fields pass through.
- *   Adapters call `applyMediaProvider(mediaProviderId, input)` — do not inline OBS/ImageX/AWS.
- *   Image scan/replace loops must use `media/rewrite.js` (not copy-pasted per platform).
+ *   Adapters call `prepareDeliverMedia(adapter, input)` (shared shell → applyMediaProvider).
+ *   Do not inline OBS/ImageX/AWS. Image scan/replace loops must use `media/rewrite.js`.
  */
 
 export {};

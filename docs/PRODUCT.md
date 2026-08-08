@@ -47,7 +47,8 @@ Stub / dry-run / local scaffold exist only for CI and local rehearsal.
 | WeChat OA | Official | API coded; default **dry-run → simulated**; live path incomplete | **R1**: real `draft/add` + assets |
 | Zhihu | BestEffort | 浏览器扩展 → 创建草稿后 `PUT .../publish` 直发 `published`；图床经 `zhihu-images` MediaProvider | R2：话题失败兜底；CSDN OBS 待抽离同构 |
 | CSDN | BestEffort | 浏览器扩展 → `saveArticle` 草稿（status=2）或直发（status=0）；设置项 `bestEffortDelivery` | 图床/标签完善 |
-| 掘金 | BestEffort | 扩展 0.7.22 → TransportSpec + `juejin-imagex` MediaProvider + draft/create/publish | 分类/标签/专栏映射（taxonomy T2）；人工验收 |
+| 掘金 | BestEffort | 扩展 0.7.24 → TransportSpec + `juejin-imagex` + draft/publish；claim 可填分类/专栏（项目设置粘贴）；`listJuejinCategories` | 标签/多专栏；专栏列表下拉（U5）；人工浏览器验收 |
+| 博客园 | BestEffort | Cookie 草稿 + OpenAPI PAT 直发（令牌仅存扩展；`none/present/invalid`；落地自 0.7.25）；无 PAT 时 publish 降级草稿 | MetaWeblog 不采用；分类/合集 taxonomy |
 | 简书 | BestEffort | 扩展 → Writer notes 草稿；claim 可带项目→文集映射（粘贴 notebook ID） | 直发需官方/逆向；扩展拉文集下拉 |
 | 小红书 | BestEffort（部分） | 扩展可检登录；投递未接线（社区长文适配器私有） | 长文 ProseMirror / 签名 |
 | 头条 / … | Unsupported → BestEffort | — | Later |

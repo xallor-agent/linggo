@@ -15,3 +15,8 @@ export {
 } from "./library.js";
 export { SORT_STEP, midpointSortOrder, nextAppendSortOrder } from "./sort-order.js";
 export type { AppSettings, BestEffortDelivery } from "./settings.js";
+export {
+  appendExtensionDeliveryLog,
+  resolveExtensionDeliveryLogPath,
+  type ExtensionDeliveryLogEntry,
+} from "./extension-delivery-log.js";

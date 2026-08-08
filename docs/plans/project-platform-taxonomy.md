@@ -1,8 +1,8 @@
 # Plan：Linggo 项目 ↔ 各平台落点（专栏 / 分类 / 文集）
 
-状态：**进行中**（T1 竖切：DDL + claim 填 taxonomy + HTTP CRUD + 项目设置粘贴文集 ID；扩展侧栏拉 notebooks 未做）  
-日期：2026-08-06 · 更新：2026-08-08  
-相关：[PRODUCT.md](../PRODUCT.md) · [REFERENCES.md](../REFERENCES.md) · 扩展 `apps/extension/platforms/*`
+状态：**进行中**（T1+T2 竖切已落地；T3+ 与专栏列表下拉仍 open）  
+日期：2026-08-06 · 更新：2026-08-08（T2）  
+相关：[PRODUCT.md](../PRODUCT.md) · [REFERENCES.md](../REFERENCES.md) · [juejin-besteffort-parity.md](./juejin-besteffort-parity.md) · 扩展 `apps/extension/platforms/*`
 
 ---
 
@@ -167,7 +167,7 @@ project_platform_targets
 |------|------|----------|---------|
 | **T0** | 固化本 Plan；PRODUCT/ROADMAP 挂链；映射表 DDL + 空 UI 骨架（可选） | 文档与未知项无歧义 | — |
 | **T1** | 扩展 claim/`DeliverJob` taxonomy 契约；简书按映射选 `notebook_id`（无映射则保持首个或失败策略按拍板） | 简书可测：项目 A→文集 A | 产品缺映射默认；**桥接前置**见 runtime Plan [§9.4 S5a](./platform-adapter-runtime.md)（adapter 先消费 `job.taxonomy`，默认首个 + 诚实提示） |
-| **T2** | 掘金：接入分类列表 + draft 填 `category_id`；直发填 `column_ids`（专栏列表调研完成后） | 草稿可见分类；直发进指定专栏（实测） | §3.1 掘金专栏列表、§3.3 实测 |
+| **T2** | 掘金：扩展 `listJuejinCategories`（J4）+ 项目设置粘贴 category/column → claim 填 taxonomy；deliver 已消费 | claim 测例锁字段；专栏**列表 API（U5）仍未摸清**，不做假下拉；人工目视归栏 | §3.1 U5 仍 open；§3.3 实测待人工 |
 | **T3** | CSDN / 博客园：补列表调研后写入 categories / categoryIds·collectionIds | 至少一侧可测归栏 | §3.1–3.2 |
 | **T4** | 知乎话题（若接口摸清）；标签/多容器；自动同名建议 | PRODUCT「话题兜底」可关闭假失败 | §3.1 知乎 |
 
@@ -209,3 +209,4 @@ project_platform_targets
 | 2026-08-06 | 首版：社区调研 + 仓内字段核对 + 未清项清单 + 分阶段建议 |
 | 2026-08-08 | T1 交叉链接 runtime §9.4：简书 S5a（消费 taxonomy）→ S5b/T1（映射 UI） |
 | 2026-08-08 | **T1/S5b 竖切：** `project_platform_targets` + claim 填 `extra.notebookId` + `/api/projects/:id/platform-targets` + Content「项目设置」粘贴文集 ID |
+| 2026-08-08 | **T2 竖切：** claim 填掘金 `categoryId`/`columnIds`；项目设置粘贴分类/专栏 ID；J4 `query_category_briefs`；U5 专栏列表下拉未做 |

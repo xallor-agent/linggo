@@ -17,6 +17,11 @@ let platformMeta = [];
 /** @type {Record<string, import('./platforms/types.js').UiPlatformState>} */
 let platformStates = {};
 
+/** @type {{ platformId: string, text: string } | null} */
+let rowToast = null;
+/** @type {ReturnType<typeof setTimeout> | null} */
+let rowToastTimer = null;
+
 function shortLabel(name) {
   return name.slice(0, 1);
 }
@@ -108,7 +113,6 @@ function renderPlatforms(states) {
   let available = 0;
   let needLogin = 0;
   let needBlog = 0;
-  let pendingConfirm = 0;
   let needReload = 0;
   let unchecked = 0;
   let checking = 0;
@@ -119,7 +123,6 @@ function renderPlatforms(states) {
     else if (state.kind === "need_login") needLogin += 1;
     else if (state.kind === "need_setup") {
       if (state.setupKind === "reload") needReload += 1;
-      else if (state.setupKind === "confirm") pendingConfirm += 1;
       else needBlog += 1;
     } else if (state.kind === "checking") checking += 1;
     else if (state.kind !== "server") unchecked += 1;
@@ -143,22 +146,39 @@ function renderPlatforms(states) {
     const status = document.createElement("div");
     status.className = "platform-status";
     if (state.kind === "ok") {
-      status.classList.add("ok");
-      const caps = Array.isArray(p.capabilities) ? p.capabilities : [];
       const features = p.features || {};
-      const detectOnly =
-        caps.includes("detect") && !caps.includes("draft") && !caps.includes("publish");
+      const cred = state.publishCredentialStatus;
+      const detectOnly = features.detect === true && !features.draft && !features.publish;
+      // Capability draft-only (e.g. jianshu) OR runtime credential none (cnblogs PAT).
       const draftOnly =
-        (features.draft === true || caps.includes("draft")) &&
-        features.publish !== true &&
-        !caps.includes("publish");
+        cred === "none" ||
+        (features.draft === true && features.publish !== true && !cred);
       const base = state.detail || "可用";
-      if (detectOnly) {
-        status.textContent = `${base} · 仅登录检测`;
-      } else if (draftOnly) {
-        status.textContent = `${base} · 仅草稿`;
+      if (cred === "invalid") {
+        status.classList.add("warn");
+        status.textContent = base.includes("令牌失效") ? base : "可用 · 令牌失效";
       } else {
-        status.textContent = base;
+        status.classList.add("ok");
+        if (detectOnly) {
+          status.textContent = `${base} · 仅登录检测`;
+        } else if (draftOnly) {
+          status.textContent = base.includes("仅草稿") ? base : `${base} · 仅草稿`;
+          const help = document.createElement("button");
+          help.type = "button";
+          help.className = "help-btn";
+          help.title =
+            p.id === "cnblogs"
+              ? "博客园登录态目前只写入草稿箱。要直发请配置个人访问令牌（Open API）。"
+              : "当前仅支持发送到编辑区（草稿），不直发。";
+          help.textContent = "?";
+          help.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            setFeedback(help.title, "info");
+          });
+          status.append(" ", help);
+        } else {
+          status.textContent = base;
+        }
       }
     } else if (state.kind === "need_login") {
       status.classList.add("warn");
@@ -177,6 +197,11 @@ function renderPlatforms(states) {
 
     main.append(name, status);
     row.append(icon, main);
+
+    const credentialCta =
+      state.kind === "ok" &&
+      (state.publishCredentialStatus === "none" ||
+        state.publishCredentialStatus === "invalid");
 
     if (state.kind === "need_login" || state.kind === "unchecked" || state.kind === "need_setup") {
       const href =
@@ -203,18 +228,38 @@ function renderPlatforms(states) {
         });
         row.append(btn);
       }
+    } else if (credentialCta) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "login-btn";
+      btn.textContent =
+        state.actionLabel ||
+        (state.publishCredentialStatus === "invalid" ? "重新配置" : "配置令牌");
+      btn.addEventListener("click", () => {
+        const tokensUrl =
+          state.actionUrl || "https://account.cnblogs.com/settings/tokens";
+        chrome.tabs.create({ url: tokensUrl });
+        openCnblogsPatDialog();
+      });
+      row.append(btn);
+    }
+
+    if (rowToast?.platformId === p.id) {
+      const toast = document.createElement("div");
+      toast.className = "row-toast";
+      toast.textContent = rowToast.text;
+      row.append(toast);
     }
 
     list.append(row);
   }
 
   const summary = document.getElementById("platformSummary");
-  const setupTotal = needBlog + pendingConfirm + needReload;
+  const setupTotal = needBlog + needReload;
   const settled = available + needLogin + setupTotal + unchecked;
   /** @type {string[]} */
   const setupParts = [];
   if (needBlog > 0) setupParts.push(`${needBlog} 未开通`);
-  if (pendingConfirm > 0) setupParts.push(`${pendingConfirm} 待确认`);
   if (needReload > 0) setupParts.push(`${needReload} 需重载`);
   const setupPart = setupParts.length ? ` · ${setupParts.join(" · ")}` : "";
 
@@ -440,6 +485,78 @@ document.getElementById("claimBtn").addEventListener("click", async () => {
     );
     await refresh({ preserveFeedback: true, skipAuth: true });
     window.setTimeout(() => setActionButton(bridgeConnected), 1600);
+  }
+});
+
+function openCnblogsPatDialog() {
+  const dialog = document.getElementById("cnblogsPatDialog");
+  const input = document.getElementById("cnblogsPatInput");
+  dialog.classList.add("open");
+  dialog.setAttribute("aria-hidden", "false");
+  input.value = "";
+  input.focus();
+}
+
+function closeCnblogsPatDialog() {
+  const dialog = document.getElementById("cnblogsPatDialog");
+  dialog.classList.remove("open");
+  dialog.setAttribute("aria-hidden", "true");
+}
+
+document.getElementById("cnblogsPatCancel").addEventListener("click", () => {
+  closeCnblogsPatDialog();
+});
+
+document.getElementById("cnblogsPatDialog").addEventListener("click", (ev) => {
+  if (ev.target === document.getElementById("cnblogsPatDialog")) {
+    closeCnblogsPatDialog();
+  }
+});
+
+/**
+ * Transient tip on a platform row (right side), not the bridge feedback card.
+ * @param {string} platformId
+ * @param {string} text
+ * @param {number} [ms]
+ */
+function showPlatformRowToast(platformId, text, ms = 2800) {
+  rowToast = { platformId, text };
+  if (rowToastTimer) clearTimeout(rowToastTimer);
+  renderPlatforms();
+  rowToastTimer = setTimeout(() => {
+    rowToast = null;
+    rowToastTimer = null;
+    renderPlatforms();
+  }, ms);
+}
+
+document.getElementById("cnblogsPatSave").addEventListener("click", async () => {
+  const token = document.getElementById("cnblogsPatInput").value;
+  const btn = document.getElementById("cnblogsPatSave");
+  btn.disabled = true;
+  try {
+    const res = await chrome.runtime.sendMessage({
+      type: "set-cnblogs-pat",
+      token,
+    });
+    if (!res?.ok) {
+      setFeedback(`保存失败：${res?.error || "未知错误"}`, "bad");
+      return;
+    }
+    closeCnblogsPatDialog();
+    const result = await chrome.runtime.sendMessage({
+      type: "check-platform",
+      platformId: "cnblogs",
+    });
+    if (result?.state) patchPlatformState("cnblogs", result.state);
+    showPlatformRowToast(
+      "cnblogs",
+      res.status === "none" ? "已清除令牌" : "已保存令牌（直发已配置）",
+    );
+  } catch (err) {
+    setFeedback(`保存失败：${err instanceof Error ? err.message : String(err)}`, "bad");
+  } finally {
+    btn.disabled = false;
   }
 });
 

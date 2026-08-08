@@ -6,7 +6,11 @@ import path from "node:path";
 import { EnvCredentialStore, type PlatformId, type SupportTier } from "@linggo/core";
 import { openDb } from "@linggo/db";
 import { LocalMdSourceAdapter, readSingleMarkdownFile } from "@linggo/ingest";
-import { ApplicationService, wireDefaultIntegrations } from "@linggo/application";
+import {
+  ApplicationService,
+  appendExtensionDeliveryLog,
+  wireDefaultIntegrations,
+} from "@linggo/application";
 import { getPublisherCapabilities, listPlatformCatalog } from "@linggo/publisher";
 import { assertInsideRoots, ingestRoots } from "./ingest-roots.js";
 import { createLibraryRoutes } from "./library-routes.js";
@@ -15,6 +19,9 @@ const db = openDb();
 const appSvc = new ApplicationService(db, new EnvCredentialStore());
 wireDefaultIntegrations(appSvc);
 await appSvc.ensureDefaultTenant();
+const deliveryLogOpts = {
+  dbPath: process.env.LINGGO_DB_PATH ?? path.resolve("data", "linggo.db"),
+};
 
 const app = new Hono();
 const webOrigin = process.env.LINGGO_WEB_URL ?? "http://localhost:5173";
@@ -45,14 +52,40 @@ app.post("/api/extension/heartbeat", async (c) => {
 });
 
 app.post("/api/extension/claim", async (c) => {
+  const t0 = Date.now();
   try {
     const body = await c.req
       .json<{ limit?: number }>()
       .catch(() => ({}) as { limit?: number });
     const jobs = await appSvc.claimExtensionJobs(body.limit ?? 3);
+    appendExtensionDeliveryLog(
+      [
+        {
+          stage: "api.claim",
+          count: jobs.length,
+          ms: Date.now() - t0,
+          jobs: jobs.map((j) => ({
+            jobId: j.jobId,
+            platform: j.platform,
+            deliveryMode: j.deliveryMode,
+          })),
+        },
+      ],
+      { ...deliveryLogOpts, source: "api" },
+    );
     return c.json({ jobs });
   } catch (err) {
     console.error(err);
+    appendExtensionDeliveryLog(
+      [
+        {
+          stage: "api.claim.error",
+          ms: Date.now() - t0,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      ],
+      { ...deliveryLogOpts, source: "api" },
+    );
     return c.json(
       { error: err instanceof Error ? err.message : "claim failed" },
       500,
@@ -61,6 +94,7 @@ app.post("/api/extension/claim", async (c) => {
 });
 
 app.post("/api/extension/complete", async (c) => {
+  const t0 = Date.now();
   try {
     const body = await c.req.json<{
       jobId: string;
@@ -74,11 +108,54 @@ app.post("/api/extension/complete", async (c) => {
       warnings?: string[];
     }>();
     await appSvc.completeExtensionJob(body);
+    appendExtensionDeliveryLog(
+      [
+        {
+          stage: "api.complete",
+          ms: Date.now() - t0,
+          jobId: body.jobId,
+          ok: body.ok,
+          published: Boolean(body.published),
+          externalId: body.externalId,
+          error: body.error,
+        },
+      ],
+      { ...deliveryLogOpts, source: "api" },
+    );
     return c.json({ ok: true });
   } catch (err) {
     console.error(err);
+    appendExtensionDeliveryLog(
+      [
+        {
+          stage: "api.complete.error",
+          ms: Date.now() - t0,
+          error: err instanceof Error ? err.message : String(err),
+        },
+      ],
+      { ...deliveryLogOpts, source: "api" },
+    );
     return c.json(
       { error: err instanceof Error ? err.message : "complete failed" },
+      400,
+    );
+  }
+});
+
+app.post("/api/extension/delivery-log", async (c) => {
+  try {
+    const body = await c.req.json<{
+      source?: string;
+      entries?: Array<Record<string, unknown> & { stage: string }>;
+    }>();
+    const result = appendExtensionDeliveryLog(body.entries || [], {
+      ...deliveryLogOpts,
+      source: body.source || "extension",
+    });
+    return c.json({ ok: result.ok, wrote: result.wrote, path: result.path });
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : "delivery-log failed" },
       400,
     );
   }

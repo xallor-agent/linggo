@@ -15,7 +15,10 @@ import {
   getPlatform,
   listUiMeta,
 } from "./registry.js";
-import { getPlatformFeatures } from "./shared/capabilities.js";
+import {
+  degradedPublishToDraftMessage,
+  getPlatformFeatures,
+} from "./shared/capabilities.js";
 import { signCsdnRequest, CSDN_API_KEY } from "./csdn/sign.js";
 
 const FEATURES_SOT = JSON.parse(
@@ -59,6 +62,14 @@ describe("extension platform registry", () => {
     assert.deepEqual(ids, ["cnblogs", "csdn", "jianshu", "juejin", "zhihu"]);
   });
 
+  it("deliverable adapters implement checkSession (not checkAuth in deliver)", () => {
+    for (const id of deliverablePlatformIds()) {
+      const p = getPlatform(id);
+      assert.equal(typeof p?.checkSession, "function", `${id}.checkSession`);
+      assert.equal(typeof p?.ensureTransport, "undefined", `${id}.ensureTransport removed`);
+    }
+  });
+
   it("exposes transportSpec / mediaProvider / features on adapters", () => {
     assert.equal(getPlatform("cnblogs")?.transportSpecId, "cnblogs");
     assert.equal(getPlatform("juejin")?.transportSpecId, "juejin");
@@ -67,7 +78,7 @@ describe("extension platform registry", () => {
     assert.equal(getPlatform("csdn")?.mediaProviderId, "csdn-obs");
     const meta = listUiMeta().find((p) => p.id === "cnblogs");
     assert.equal(meta?.features?.draft, true);
-    assert.equal(meta?.features?.publish, false);
+    assert.equal(meta?.features?.publish, true);
     const zhihuMeta = listUiMeta().find((p) => p.id === "zhihu");
     assert.equal(zhihuMeta?.features?.mediaUpload, true);
     const csdnMeta = listUiMeta().find((p) => p.id === "csdn");
@@ -84,6 +95,20 @@ describe("extension platform registry", () => {
       assert.equal(f.draft, expected.draft, `${id}.draft`);
       assert.equal(f.publish, expected.publish, `${id}.publish`);
     }
+  });
+
+  it("taxonomy flag honest: jianshu + juejin deliver read job.taxonomy", () => {
+    assert.equal(getPlatformFeatures(getPlatform("jianshu")).taxonomy, true);
+    assert.equal(getPlatformFeatures(getPlatform("juejin")).taxonomy, true);
+    assert.equal(getPlatformFeatures(getPlatform("zhihu")).taxonomy, false);
+  });
+
+  it("degraded publish→draft message matches application SoT (H4)", () => {
+    // Keep in lockstep with packages/application/src/best-effort-capabilities.ts
+    assert.equal(
+      degradedPublishToDraftMessage("知乎"),
+      "知乎当前仅支持草稿，已改为发送到编辑区（未直发）",
+    );
   });
 
   it("collects host permissions for new platforms", () => {

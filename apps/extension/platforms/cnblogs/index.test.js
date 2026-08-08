@@ -27,7 +27,9 @@ describe("cnblogs source locks (anti fake-green)", () => {
     const deliver = src.match(/async deliver\([\s\S]*?\n  \},/);
     assert.ok(deliver, "deliver() block should be found");
     assert.doesNotMatch(deliver[0], /probeApiUser\s*\(/);
-    assert.match(deliver[0], /enrichApiUser:\s*false/);
+    assert.doesNotMatch(deliver[0], /probeCnblogsLogin\s*\(/);
+    assert.match(deliver[0], /assertDeliverSession/);
+    assert.match(src, /async checkSession\s*\(/);
   });
 });
 
@@ -89,7 +91,7 @@ describe("interpretCnblogsBlogProbeResponse (protects sidebar vs deliver)", () =
         status: 400,
         text: '{"errors":["标题不能为空"]}',
       }),
-      "inconclusive",
+      "unknown",
     );
   });
 
@@ -103,34 +105,34 @@ describe("interpretCnblogsBlogProbeResponse (protects sidebar vs deliver)", () =
     );
   });
 
-  it("unknown 4xx must NOT mean opened (anti arbitrary-4xx fake-green)", () => {
+  it("unknown 4xx is unknown (not opened; sidebar maps unknown→optimistic ready)", () => {
     assert.equal(
       interpretCnblogsBlogProbeResponse({
         status: 429,
         text: '{"errors":["too many requests"]}',
       }),
-      "inconclusive",
+      "unknown",
     );
     assert.equal(
       interpretCnblogsBlogProbeResponse({
         status: 400,
         text: '{"errors":["未知校验失败"]}',
       }),
-      "inconclusive",
+      "unknown",
     );
   });
 
-  it("raw body with 敏感词 but no parsed business → not opened", () => {
+  it("raw body with 敏感词 but no parsed business → unknown (not opened)", () => {
     assert.equal(
       interpretCnblogsBlogProbeResponse({
         status: 400,
         text: "页面含有敏感词提示但不是 JSON",
       }),
-      "inconclusive",
+      "unknown",
     );
   });
 
-  it("401 → need_login (not inconclusive/开通)", () => {
+  it("401 → need_login (not unknown/开通)", () => {
     assert.equal(
       interpretCnblogsBlogProbeResponse({
         status: 401,
@@ -166,7 +168,7 @@ describe("interpretCnblogsBlogProbeResponse (protects sidebar vs deliver)", () =
     assert.equal(ui.actionLabel, "去开通");
   });
 
-  it("inconclusive → 待确认 + 打开后台 (not 去开通)", () => {
+  it("retired inconclusive code falls through to need_login (no 待确认 UI)", () => {
     const ui = authResultToUiState({
       ok: false,
       code: "inconclusive",
@@ -174,10 +176,9 @@ describe("interpretCnblogsBlogProbeResponse (protects sidebar vs deliver)", () =
       error: "未确认是否开通博客",
       setupUrl: "https://i.cnblogs.com",
     });
-    assert.equal(ui.kind, "need_setup");
-    assert.equal(ui.setupKind, "confirm");
-    assert.match(ui.detail || "", /待确认/);
-    assert.equal(ui.actionLabel, "打开后台");
+    assert.equal(ui.kind, "need_login");
+    assert.equal(ui.setupKind, undefined);
+    assert.notEqual(ui.actionLabel, "打开后台");
   });
 });
 

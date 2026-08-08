@@ -7,90 +7,47 @@
  * - Publish: POST content_api/v1/article/publish { draft_id } (community; Wechatsync upstream draft-only)
  * - Transport: TransportSpec `juejin` (DNR Origin/Referer)
  * - Images: MediaProvider `juejin-imagex` (not inlined here)
+ * - Taxonomy: deliver reads job.taxonomy (features.taxonomy); claim fills category/column (T2)
+ * - Categories list: listJuejinCategories (J4); Web mapping is paste-ID, not this list
+ *
+ * Modules: constants · errors · write · categories (this file = thin adapter + barrel).
  */
 
-import { applyMediaProvider } from "../media/apply.js";
-import { fetchJsonWithCreds } from "../shared/probe.js";
+import { assertDeliverSession } from "../shared/deliver-session.js";
+import { packDeliverWarnings, prepareDeliverMedia } from "../shared/deliver-prepare.js";
+import { DELIVER_FETCH_TIMEOUT_MS, fetchJsonWithCreds } from "../shared/probe.js";
 import { ensureTransportSpec } from "../shared/transport.js";
+import {
+  JUEJIN_MSG_DNR_MISSING,
+  JUEJIN_MSG_NEED_LOGIN,
+  JUEJIN_MSG_NEED_MARKDOWN,
+  juejinApiUrl,
+} from "./constants.js";
+import {
+  createJuejinDraft,
+  getJuejinCsrfToken,
+  juejinHeaders,
+  makeJuejinBrief,
+  publishJuejinDraft,
+} from "./write.js";
 
-export const JUEJIN_MSG_DNR_MISSING =
-  "掘金运输层未就绪，请重载 Linggo 扩展后再试";
-export const JUEJIN_MSG_NEED_LOGIN = "未登录掘金，请打开 juejin.cn 登录后再投递";
-export const JUEJIN_MSG_NEED_MARKDOWN = "掘金投递需要 Markdown 正文（claim 未提供 contentMarkdown）";
-
-/**
- * Parse x-ware-csrf-token header (comma-separated; community uses 2nd segment).
- * @param {string | null | undefined} wareToken
- * @returns {string}
- */
-export function parseJuejinCsrfWareToken(wareToken) {
-  const raw = String(wareToken || "").trim();
-  if (!raw) throw new Error("掘金 CSRF 缺失（x-ware-csrf-token），请重试或重新登录");
-  const parts = raw.split(",");
-  if (parts.length < 2 || !String(parts[1] || "").trim()) {
-    throw new Error("掘金 CSRF 无效，请重试或重新登录");
-  }
-  return String(parts[1]).trim();
-}
-
-/**
- * Community publish prefers brief ≈ 50–100 chars.
- * @param {string} markdown
- * @param {string} [title]
- */
-export function makeJuejinBrief(markdown, title) {
-  const text = String(markdown)
-    .replace(/```[\s\S]*?```/g, " ")
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/\[[^\]]*\]\([^)]*\)/g, " ")
-    .replace(/[#>*_`~\-]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  let brief = (text || title || "分享").slice(0, 100);
-  const padUnit = ` ${title || "技术分享"}`;
-  while (brief.length < 50) {
-    brief += padUnit;
-  }
-  return brief.slice(0, 100);
-}
-
-/**
- * Prefer platform err_msg; never use stack traces as primary copy.
- * @param {unknown} json
- * @param {string} [text]
- * @param {number} [status]
- * @returns {string | null}
- */
-export function parseJuejinApiError(json, text, status) {
-  if (json && typeof json === "object") {
-    const msg = /** @type {{ err_msg?: unknown, err_no?: unknown }} */ (json).err_msg;
-    if (typeof msg === "string" && msg.trim()) return msg.trim();
-  }
-  const snippet = String(text || "").trim().slice(0, 160);
-  if (snippet && !snippet.startsWith("{") && !snippet.startsWith("<")) return snippet;
-  if (status) return `掘金接口失败（HTTP ${status}）`;
-  return null;
-}
-
-/**
- * Product-facing write/publish error. Includes draft editor URL when available.
- * @param {{ status?: number, json?: unknown, text?: string, draftUrl?: string, phase?: 'create' | 'publish' }} opts
- */
-export function formatJuejinWriteError(opts) {
-  const phase = opts.phase || "create";
-  const apiMsg = parseJuejinApiError(opts.json, opts.text, opts.status);
-  let base = apiMsg;
-  if (!base) {
-    base =
-      phase === "publish"
-        ? "掘金发布失败"
-        : "掘金创建草稿失败";
-  }
-  if (opts.draftUrl) {
-    return `${base}（草稿已创建，可打开 ${opts.draftUrl} 补全分类/标签后发布）`;
-  }
-  return base;
-}
+export {
+  JUEJIN_AID,
+  JUEJIN_MSG_DNR_MISSING,
+  JUEJIN_MSG_NEED_LOGIN,
+  JUEJIN_MSG_NEED_MARKDOWN,
+  juejinApiUrl,
+} from "./constants.js";
+export { formatJuejinWriteError, parseJuejinApiError } from "./errors.js";
+export {
+  makeJuejinBrief,
+  parseJuejinCsrfWareToken,
+} from "./write.js";
+export {
+  listJuejinCategories,
+  parseJuejinCategoryBriefs,
+  JUEJIN_CATEGORY_BRIEFS_URL,
+} from "./categories.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
 export const juejin = {
@@ -100,6 +57,7 @@ export const juejin = {
   loginUrl: "https://juejin.cn/login",
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
+  features: { taxonomy: true },
   transportSpecId: "juejin",
   mediaProviderId: "juejin-imagex",
   hostPermissions: [
@@ -121,37 +79,32 @@ export const juejin = {
         setupUrl: "chrome://extensions",
       };
     }
-    const { ok, status, json } = await fetchJsonWithCreds(
-      "https://api.juejin.cn/user_api/v1/user/get",
-      { headers: juejinHeaders() },
-    );
-    if (!ok) return { ok: false, error: status === 401 || status === 403 ? JUEJIN_MSG_NEED_LOGIN : `掘金登录探测失败（HTTP ${status}）` };
-    const userId = json?.data?.user_id;
-    if (!userId) return { ok: false, error: JUEJIN_MSG_NEED_LOGIN };
-    return {
-      ok: true,
-      id: String(userId),
-      name: String(json.data.user_name || userId),
-    };
+    return probeJuejinUser();
+  },
+
+  /**
+   * Deliver-time identity without re-running DNR install (deliver ensures transport once).
+   */
+  async checkSession() {
+    return probeJuejinUser({ timeoutMs: DELIVER_FETCH_TIMEOUT_MS });
   },
 
   async deliver(job) {
     const dnrOk = await ensureTransportSpec("juejin");
     if (!dnrOk) throw new Error(JUEJIN_MSG_DNR_MISSING);
 
-    const auth = await this.checkAuth();
-    if (!auth.ok) throw new Error(auth.error || JUEJIN_MSG_NEED_LOGIN);
+    await assertDeliverSession(this);
 
     let markdown = String(job.contentMarkdown || "").trim();
     if (!markdown) {
       throw new Error(JUEJIN_MSG_NEED_MARKDOWN);
     }
 
-    const media = await applyMediaProvider(this.mediaProviderId, { markdown });
+    const media = await prepareDeliverMedia(this, { markdown });
     if (media.markdown !== undefined) markdown = String(media.markdown);
-    const mediaWarnings = media.warnings;
+    const mediaWarnings = packDeliverWarnings(media.warnings);
 
-    const csrf = await getCsrfToken();
+    const csrf = await getJuejinCsrfToken();
     const draftOnly = job.deliveryMode === "draft";
     const brief = makeJuejinBrief(markdown, job.title);
     const categoryId =
@@ -162,52 +115,14 @@ export const juejin = {
       ? job.taxonomy.tagIds.map(String)
       : [];
 
-    const createRes = await fetch("https://api.juejin.cn/content_api/v1/article_draft/create", {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        ...juejinHeaders(),
-        "Content-Type": "application/json",
-        "x-secsdk-csrf-token": csrf,
-      },
-      body: JSON.stringify({
-        brief_content: brief,
-        category_id: categoryId,
-        cover_image: "",
-        edit_type: 10,
-        html_content: "deprecated",
-        link_url: "",
-        mark_content: markdown,
-        tag_ids: tagIds,
-        title: job.title,
-      }),
+    const { draftId, draftUrl } = await createJuejinDraft({
+      title: job.title,
+      markdown,
+      brief,
+      categoryId,
+      tagIds,
+      csrf,
     });
-    const createText = await createRes.text();
-    let createJson;
-    try {
-      createJson = JSON.parse(createText);
-    } catch {
-      throw new Error(
-        formatJuejinWriteError({
-          status: createRes.status,
-          text: createText,
-          phase: "create",
-        }),
-      );
-    }
-    if (!createRes.ok || (createJson.err_no && createJson.err_no !== 0) || !createJson?.data?.id) {
-      throw new Error(
-        formatJuejinWriteError({
-          status: createRes.status,
-          json: createJson,
-          text: createText,
-          phase: "create",
-        }),
-      );
-    }
-
-    const draftId = String(createJson.data.id);
-    const draftUrl = `https://juejin.cn/editor/drafts/${draftId}`;
 
     if (draftOnly) {
       return {
@@ -215,7 +130,7 @@ export const juejin = {
         draftUrl,
         articleUrl: draftUrl,
         published: false,
-        warnings: mediaWarnings.length ? mediaWarnings : undefined,
+        warnings: mediaWarnings,
       };
     }
 
@@ -223,76 +138,60 @@ export const juejin = {
       ? job.taxonomy.columnIds.map(String)
       : [];
 
-    const pubRes = await fetch("https://api.juejin.cn/content_api/v1/article/publish", {
-      method: "POST",
-      credentials: "include",
-      headers: {
-        ...juejinHeaders(),
-        "Content-Type": "application/json",
-        "x-secsdk-csrf-token": csrf,
-      },
-      body: JSON.stringify({
-        draft_id: draftId,
-        sync_to_org: false,
-        column_ids: columnIds,
-        theme_ids: [],
-      }),
+    const { articleId, articleUrl } = await publishJuejinDraft({
+      draftId,
+      draftUrl,
+      columnIds,
+      csrf,
     });
-    const pubText = await pubRes.text();
-    let pubJson;
-    try {
-      pubJson = JSON.parse(pubText);
-    } catch {
-      throw new Error(
-        formatJuejinWriteError({
-          status: pubRes.status,
-          text: pubText,
-          draftUrl,
-          phase: "publish",
-        }),
-      );
-    }
-    if (!pubRes.ok || (pubJson.err_no && pubJson.err_no !== 0)) {
-      throw new Error(
-        formatJuejinWriteError({
-          status: pubRes.status,
-          json: pubJson,
-          text: pubText,
-          draftUrl,
-          phase: "publish",
-        }),
-      );
-    }
 
-    const articleId = String(pubJson?.data?.article_id || draftId);
-    const articleUrl = `https://juejin.cn/post/${articleId}`;
     return {
       externalId: articleId,
       draftUrl: articleUrl,
       articleUrl,
       published: true,
-      warnings: mediaWarnings.length ? mediaWarnings : undefined,
+      warnings: mediaWarnings,
     };
   },
 };
 
-function juejinHeaders() {
-  return {
-    Accept: "application/json, text/plain, */*",
-    Origin: "https://juejin.cn",
-    Referer: "https://juejin.cn/",
-  };
-}
-
-async function getCsrfToken() {
-  const res = await fetch("https://api.juejin.cn/user_api/v1/sys/token", {
-    method: "HEAD",
-    credentials: "include",
-    headers: {
-      ...juejinHeaders(),
-      "x-secsdk-csrf-request": "1",
-      "x-secsdk-csrf-version": "1.2.10",
-    },
+/**
+ * @param {{ timeoutMs?: number }} [opts]
+ * @returns {Promise<import('../types.js').AuthResult>}
+ */
+async function probeJuejinUser(opts = {}) {
+  // aid=2608 required — bare /user/get returns err_no=2「参数错误」and was
+  // wrongly mapped to「需登录」while the site tab still showed an avatar.
+  const { ok, status, json } = await fetchJsonWithCreds(juejinApiUrl("/user_api/v1/user/get"), {
+    headers: juejinHeaders(),
+    ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
   });
-  return parseJuejinCsrfWareToken(res.headers.get("x-ware-csrf-token"));
+  if (!ok) {
+    return {
+      ok: false,
+      error:
+        status === 401 || status === 403
+          ? JUEJIN_MSG_NEED_LOGIN
+          : `掘金登录探测失败（HTTP ${status}）`,
+    };
+  }
+  const errNo = Number(json?.err_no);
+  if (Number.isFinite(errNo) && errNo !== 0) {
+    const msg = String(json?.err_msg || "");
+    if (errNo === 401 || errNo === 403 || /登录|未登录|请登录/i.test(msg)) {
+      return { ok: false, error: JUEJIN_MSG_NEED_LOGIN };
+    }
+    // Do not call 「需登录」for 参数错误 / other business codes.
+    return {
+      ok: false,
+      error: msg ? `掘金登录探测失败（${msg}）` : `掘金登录探测失败（err_no=${errNo}）`,
+    };
+  }
+  const userId = json?.data?.user_id;
+  if (!userId) return { ok: false, error: JUEJIN_MSG_NEED_LOGIN };
+  return {
+    ok: true,
+    id: String(userId),
+    name: String(json.data.user_name || userId),
+  };
 }

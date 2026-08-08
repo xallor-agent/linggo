@@ -4,8 +4,9 @@
  * Images: MediaProvider `zhihu-images` (not inlined upload logic).
  */
 
-import { applyMediaProvider } from "../media/apply.js";
-import { fetchJsonWithCreds } from "../shared/probe.js";
+import { assertDeliverSession } from "../shared/deliver-session.js";
+import { prepareDeliverMedia } from "../shared/deliver-prepare.js";
+import { DELIVER_FETCH_TIMEOUT_MS, fetchJsonWithCreds } from "../shared/probe.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
 export const zhihu = {
@@ -23,21 +24,18 @@ export const zhihu = {
   ],
 
   async checkAuth() {
-    const { ok, status, json } = await fetchJsonWithCreds("https://www.zhihu.com/api/v4/me", {
-      headers: zhihuHeaders(),
-    });
-    if (!ok) return { ok: false, error: `auth HTTP ${status}` };
-    if (!json?.id) {
-      return { ok: false, error: "not logged in — open zhihu.com and sign in" };
-    }
-    return { ok: true, name: json.name, id: String(json.id) };
+    return probeZhihuMe();
+  },
+
+  /** Same cheap /me probe — keep deliver off any future sidebar enrichments. */
+  async checkSession() {
+    return probeZhihuMe({ timeoutMs: DELIVER_FETCH_TIMEOUT_MS });
   },
 
   async deliver(job) {
-    const auth = await this.checkAuth();
-    if (!auth.ok) throw new Error(auth.error || "zhihu not logged in");
+    await assertDeliverSession(this);
     const mode = job.deliveryMode === "draft" ? "draft" : "publish";
-    const media = await applyMediaProvider(this.mediaProviderId, {
+    const media = await prepareDeliverMedia(this, {
       html: job.contentHtml,
     });
     const html = String(media.html ?? job.contentHtml ?? "");
@@ -47,6 +45,22 @@ export const zhihu = {
     return createAndPublishZhihu(job.title, html, media.warnings);
   },
 };
+
+/**
+ * @param {{ timeoutMs?: number }} [opts]
+ * @returns {Promise<import('../types.js').AuthResult>}
+ */
+async function probeZhihuMe(opts = {}) {
+  const { ok, status, json } = await fetchJsonWithCreds("https://www.zhihu.com/api/v4/me", {
+    headers: zhihuHeaders(),
+    ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}),
+  });
+  if (!ok) return { ok: false, error: `auth HTTP ${status}` };
+  if (!json?.id) {
+    return { ok: false, error: "not logged in — open zhihu.com and sign in" };
+  }
+  return { ok: true, name: json.name, id: String(json.id) };
+}
 
 function zhihuHeaders() {
   return {

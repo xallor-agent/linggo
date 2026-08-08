@@ -294,7 +294,7 @@ type DeliverJob = {
 
 **做：**
 
-1. claim 填入 `clientDeliveryKey`（建议 `outboxId` 或 `jobId:attempts`）。
+1. claim 填入 `clientDeliveryKey = jobId:attempts:outboxId`（必填；SW 无 jobId 回退）。
 2. deliver 测例：同 key 双调用时的**期望文档化**（短期：至少不静默双成功无断言；中期：平台支持则去重，不支持则第二次失败产品句）。
 3. `taxonomy?` 字段预留；**解析器仍属 taxonomy Plan**。
 
@@ -404,7 +404,7 @@ taxonomy Plan 消费 C0 的 job.taxonomy 形状；resolver 不进 adapter.delive
 
 | ID | disposition | 怎么调整 | 建议序 |
 |----|-------------|---------|--------|
-| **S3** | ✅ 0.7.20 | `clientDeliveryKey = jobId:attempts`；retry **不清零** attempts；不做 TTL | **R1** |
+| **S3** | ✅ 0.7.20 / 修订 0.7.30 | `clientDeliveryKey = jobId:attempts:outboxId`；retry **不清零** attempts；不做 TTL | **R1** |
 | **S2** | ✅ 0.7.20 | `ensureTransportSpec` in-flight 合并 + `transport.test.js` | **R2** |
 | **S7** | ✅ 0.7.20 | 删 `header-rules`；删 `ensureTransport` 钩子；启动 ensure 单次 | **R2** |
 | **S8** | ✅ 0.7.20 | popup「可用 · 仅草稿」 | **R3** |

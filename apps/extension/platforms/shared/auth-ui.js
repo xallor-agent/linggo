@@ -1,7 +1,10 @@
 /**
  * Map AuthResult → sidebar UiPlatformState (extension is SoT for status copy).
- * Adapters must supply setupUrl for need_blog / inconclusive / need_reload —
+ * Adapters must supply setupUrl for need_blog / need_reload —
  * no shared platform default URL.
+ *
+ * Product states (cnblogs): 需登录 | 未开通 | 需重载 | 可用(/仅草稿|/令牌失效).
+ * No「待确认」/ inconclusive — gray write probes are optimistic ready + PAT CTA.
  */
 
 /**
@@ -11,7 +14,22 @@
 export function authResultToUiState(result) {
   if (result?.ok) {
     const who = result.name || result.id;
-    return { kind: "ok", detail: who ? `可用 · ${who}` : "可用" };
+    const cred = result.publishCredentialStatus;
+    /** @type {import('../types.js').UiPlatformState} */
+    const ui = {
+      kind: "ok",
+      detail: who ? `可用 · ${who}` : "可用",
+    };
+    if (cred) {
+      ui.publishCredentialStatus = cred;
+      if (cred === "invalid") {
+        ui.detail = "可用 · 令牌失效";
+      }
+      // Reuse action* (same as need_setup CTAs) — no parallel credentialAction* fields.
+      if (result.actionLabel) ui.actionLabel = result.actionLabel;
+      if (result.actionUrl) ui.actionUrl = result.actionUrl;
+    }
+    return ui;
   }
 
   if (result?.code === "need_reload" || isNeedReloadMessage(result?.error)) {
@@ -23,18 +41,6 @@ export function authResultToUiState(result) {
       error: result?.error || "扩展请求头规则未生效，请重新加载扩展后重试",
       actionUrl: result?.setupUrl,
       actionLabel: "打开扩展页",
-    };
-  }
-
-  if (result?.code === "inconclusive" || isInconclusiveMessage(result?.error)) {
-    const who = result?.name;
-    return {
-      kind: "need_setup",
-      setupKind: "confirm",
-      detail: who ? `待确认 · ${who}` : "待确认开通",
-      error: result?.error || "未确认是否开通博客",
-      actionUrl: result?.setupUrl,
-      actionLabel: "打开后台",
     };
   }
 
@@ -59,11 +65,6 @@ export function authResultToUiState(result) {
 /** @param {string} [msg] */
 export function isNeedBlogMessage(msg) {
   return /没有开启博客|未开通博客|申请开通/i.test(String(msg || ""));
-}
-
-/** @param {string} [msg] */
-export function isInconclusiveMessage(msg) {
-  return /未确认是否开通/i.test(String(msg || ""));
 }
 
 /** @param {string} [msg] */

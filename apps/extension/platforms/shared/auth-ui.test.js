@@ -10,6 +10,46 @@ describe("authResultToUiState", () => {
     });
   });
 
+  it("maps present PAT without overriding 可用 detail", () => {
+    const ui = authResultToUiState({
+      ok: true,
+      name: "王大祥",
+      publishCredentialStatus: "present",
+    });
+    assert.equal(ui.kind, "ok");
+    assert.equal(ui.detail, "可用 · 王大祥");
+    assert.equal(ui.publishCredentialStatus, "present");
+  });
+
+  it("maps invalid PAT to 令牌失效 + 重新配置 (not 仅草稿)", () => {
+    const ui = authResultToUiState({
+      ok: true,
+      name: "王大祥",
+      publishCredentialStatus: "invalid",
+      actionLabel: "重新配置",
+      actionUrl: "https://account.cnblogs.com/settings/tokens",
+    });
+    assert.equal(ui.kind, "ok");
+    assert.equal(ui.detail, "可用 · 令牌失效");
+    assert.equal(ui.publishCredentialStatus, "invalid");
+    assert.equal(ui.actionLabel, "重新配置");
+    assert.equal(ui.actionUrl, "https://account.cnblogs.com/settings/tokens");
+  });
+
+  it("maps none PAT configure CTA", () => {
+    const ui = authResultToUiState({
+      ok: true,
+      name: "王大祥",
+      publishCredentialStatus: "none",
+      actionLabel: "配置令牌",
+      actionUrl: "https://account.cnblogs.com/settings/tokens",
+    });
+    assert.equal(ui.publishCredentialStatus, "none");
+    assert.equal(ui.detail, "可用 · 王大祥");
+    assert.equal(ui.actionLabel, "配置令牌");
+    assert.equal(ui.actionUrl, "https://account.cnblogs.com/settings/tokens");
+  });
+
   it("maps need_blog to sidebar 未开通 + 去开通 (red-box action)", () => {
     assert.deepEqual(
       authResultToUiState({
@@ -30,24 +70,17 @@ describe("authResultToUiState", () => {
     );
   });
 
-  it("maps inconclusive to 待确认 + 打开后台 (not 去开通)", () => {
-    assert.deepEqual(
-      authResultToUiState({
-        ok: false,
-        code: "inconclusive",
-        name: "王大祥",
-        setupUrl: "https://i.cnblogs.com",
-        error: "未确认是否开通博客",
-      }),
-      {
-        kind: "need_setup",
-        setupKind: "confirm",
-        detail: "待确认 · 王大祥",
-        error: "未确认是否开通博客",
-        actionUrl: "https://i.cnblogs.com",
-        actionLabel: "打开后台",
-      },
-    );
+  it("does not map retired inconclusive to 待确认", () => {
+    const ui = authResultToUiState({
+      ok: false,
+      code: "inconclusive",
+      name: "王大祥",
+      error: "未确认是否开通博客",
+      setupUrl: "https://i.cnblogs.com",
+    });
+    assert.equal(ui.kind, "need_login");
+    assert.equal(ui.setupKind, undefined);
+    assert.doesNotMatch(String(ui.detail || ""), /待确认/);
   });
 
   it("maps need_reload to 需重载 + 打开扩展页", () => {

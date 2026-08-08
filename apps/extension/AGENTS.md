@@ -11,10 +11,10 @@ apps/extension/
   platforms/
     types.js             # JSDoc 契约（DeliverJob / features / MediaProvider）
     registry.js          # ★ 唯一注册表（增删平台只改这里 + 适配器文件）
-    shared/              # probe · capabilities · transport · auth-ui · linggo-api
-    media/               # rewrite.js + apply.js + MediaProvider；勿把图床堆进各 index.js
+    shared/              # probe · capabilities · transport · deliver-prepare · auth-ui · linggo-api
+    media/               # rewrite.js + apply.js + MediaProvider（含 juejin-imagex/）；勿把图床堆进各 index.js
     planned.js           # 未接线占位
-    zhihu/ · csdn/ · juejin/ · jianshu/ · cnblogs/{index,auth,write,errors,constants} · …
+    zhihu/ · csdn/ · juejin/{index,write,errors,constants,categories} · jianshu/ · cnblogs/{…} · …
   manifest.json          # host_permissions 必须覆盖适配器声明
 ```
 
@@ -25,7 +25,8 @@ apps/extension/
    - `authMode: "browser"` → 实现 `checkAuth()`
    - 可投递 → 实现 `deliver(job)`，并把 `draft`/`publish` 写入 `capabilities`
    - 需要 DNR → 在 `shared/transport.js` 增加 `TransportSpec`，适配器只声明 `transportSpecId`（checkAuth/写门禁可直接 `ensureTransportSpec`；勿再挂 `ensureTransport` 钩子）
-   - 需要图床 → 在 `platforms/media/` 实现 `MediaProvider`，用 `media/rewrite.js` 做 md/html 扫描替换（软失败），适配器经 `applyMediaProvider` 调用并只声明 `mediaProviderId`（**禁止**把 OBS/ImageX/AWS 堆进 `index.js`，禁止再抄一套扫描循环）
+   - 需要图床 → 在 `platforms/media/` 实现 `MediaProvider`，用 `media/rewrite.js` 做 md/html 扫描替换（软失败），适配器经 `prepareDeliverMedia(this, …)` 调用并只声明 `mediaProviderId`（**禁止**把 OBS/ImageX/AWS 堆进 `index.js`，禁止再抄一套扫描循环）
+   - `features.taxonomy: true` = deliver **会读** `job.taxonomy`；claim 填表按平台渐进（简书 notebook；掘金 category/column）
    - 同步 `packages/application/src/best-effort-capabilities.ts` 的 draft/publish 能力（claim 降级用）
 2. **注册**：在 `platforms/registry.js` 的 `PLATFORMS` 数组插入（顺序=侧边栏顺序）；若从 `planned.js` 提升，先删占位。
 3. **权限**：把该适配器的 `hostPermissions` **原样**写入 `manifest.json`；需要读 Cookie 时加 `"cookies"`。
@@ -33,9 +34,21 @@ apps/extension/
 5. **验证**：扩展页重新加载 → 侧边栏刷新 → 该行显示「可用 / 需登录」，不再是「未检测」。
 6. **诚实**：未实现 `deliver` 时不要把平台写进产品「已支持发布」文案；`capabilities` 只写已有能力。
 7. **写接口 CSRF**：Origin/Referer 用 `shared/transport.js` 的 declarativeNetRequest（`initiatorDomains=扩展 id`）；仅在 `fetch` options 里写 Origin **不够**。
-8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；`features.publish===false` 时展示「仅草稿」。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
+8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；「仅草稿」看 **capability 无 publish** 或 **runtime `publishCredentialStatus===none`**（勿只靠 `!caps.includes("publish")`——博客园有 publish 能力但未配 PAT）。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
 9. **测约**：遵守 [`docs/plans/platform-testing.md`](../../docs/plans/platform-testing.md)；运行时合同见 [`docs/plans/platform-adapter-runtime.md`](../../docs/plans/platform-adapter-runtime.md)。
-10. **投递幂等键**：claim 发 `clientDeliveryKey = jobId:attempts`；重新推送勿把 attempts 清零。
+10. **投递幂等键**：claim 发 `clientDeliveryKey = jobId:attempts:outboxId`（含 outbox，避免同 attempts 重新推送撞 SW 内存 guard）；重新推送勿把 attempts 清零。
+11. **deliver ≠ checkAuth**：投递用 `checkSession()` + `assertDeliverSession`（cookie / 单次轻探测）；侧栏 nick / 写门闸 / 双 DNR 只放 `checkAuth`。`fetch*WithCreds` 投递路径可带 `timeoutMs`。
+
+## 掘金短清单（J1–J5）
+
+- `transportSpecId: "juejin"`（`api.juejin.cn` + `imagex.bytedanceapi.com` DNR）；缺 DNR → `need_reload` / fail-fast 产品句
+- **所有** `api.juejin.cn` 调用经 `juejinApiUrl`（必带 `aid=2608`）；裸 `/user/get` → `err_no=2 参数错误`，禁止当成「需登录」
+- `mediaProviderId: "juejin-imagex"`；软失败保留原链 → `warnings`
+- `capabilities`: draft + publish；`features.taxonomy: true`
+- 分类列表：`listJuejinCategories` → `tag_api/v1/query_category_briefs`（扩展钩子；Web 映射用粘贴 ID）
+- 产品句在 `juejin/constants.js`；claim/complete e2e：`packages/application/src/juejin-extension-e2e.test.ts`
+- 无映射：`category_id:"0"` / 空专栏；禁止假绿「已归栏」
+- 人工清单仍 open：侧栏昵称、草稿/直发、图床、分类粘贴（见 `docs/plans/juejin-besteffort-parity.md` §8）
 
 ## 消息面（popup ↔ SW）
 
@@ -46,6 +59,8 @@ apps/extension/
 | `check-platform` | 单平台 → `{ ok, state: UiPlatformState }`（**popup 不得再 map AuthResult**） |
 | `connect-now` / `tick-now` | Linggo 连接 / 认领 |
 | `get-status` / `set-api` | API base 与心跳状态 |
+| `get-cnblogs-pat-status` / `set-cnblogs-pat` | 博客园 OpenAPI PAT（只存扩展；不探活） |
+| `get-delivery-log` | 投递阶段时间线（也 flush 到 `data/extension-delivery.log`） |
 
 适配器声明 `transportSpecId`；由 `registry.ensureAllTransports` 在 SW 启动时调用，**禁止**在 `background.js` 硬编码平台 DNR。SW `runPublishJob` 会按 features 降级并套 `delivery-guard`。
 
@@ -79,22 +94,23 @@ apps/extension/
 | 问题 | 谁负责 | 失败形态 |
 |------|--------|----------|
 | 是否登录（identity） | `checkAuth` 读侧 / cookie | `need_login` |
-| 能否写（writeReady） | 与 deliver **同一写门闸**的探测 | `need_blog` / `inconclusive` → UI `need_setup` |
+| 写门闸（硬负向） | 与 deliver **同一写门闸**的探测 | `need_blog` / `need_reload` → UI `need_setup`；`need_login` |
 | 投递是否成功 | `deliver` → `complete` | 产品向 `error` 字符串 |
 
-- **「可用」= identity 且 writeReady**，不是「首页看得到昵称」。
-- 读侧 HTML / SPA 壳**不足以**单独标绿；写探测 `null` / 无 XSRF 时**禁止**用 HTML `true` 抬成可用。
-- `need_blog` →「未开通」+「去开通」；`inconclusive` →「待确认」+「打开后台」；`need_reload` →「需重载」+「打开扩展页」；写探测 **401 → need_login**（勿标待确认）。
-- AuthResult→UI **只在 SW/registry**（`authResultToUiState`）；popup 只渲染 `UiPlatformState`（摘要用 `setupKind` 区分未开通/待确认/需重载）。
+- **侧栏「可用」硬条件** = identity 过 + 写门闸无硬负向（`need_blog` / `need_login` / `need_reload`）。不是「首页看得到昵称」。
+- 读侧 HTML / SPA 壳**不足以**单独标 `opened`；`interpret*` 正信号仅白名单校验错误或 `ok && id`。
+- 写探测灰区（无 XSRF / 超时 / `unknown` 4xx）→ **乐观 `ready`**，进入 PAT 态（仅草稿+配置令牌）；**禁止**再造「待确认 / 打开后台」UI。Deliver 仍 fail-closed。
+- `need_blog` →「未开通」+「去开通」；`need_reload` →「需重载」+「打开扩展页」；写探测 **401 → need_login**。
+- AuthResult→UI **只在 SW/registry**（`authResultToUiState`）；popup 只渲染 `UiPlatformState`（摘要用 `setupKind` 区分未开通/需重载）。
 - 侧栏写探测与 deliver **同一 POST 形状**；探测标题带 `[Linggo]` 前缀便于识别残留草稿。
-- 博客园 `checkAuth` **必然慢于**知乎/CSDN（身份并行探测 + 写门禁 POST）；优化只做并行/DNR 重叠/DELETE 不阻塞/超时，**禁止**为提速拿掉写门禁或改回「看昵称即可用」。
+- 博客园 `checkAuth` **必然慢于**知乎/CSDN（多一次写门禁 POST）；墙钟应 ≈ `max(身份, 写门闸)`（身份∥写门闸；cookie XSRF∥`posts/edit`），**禁止**为提速拿掉写门禁或改回「看昵称即可用」。
 
 #### C. 探测载荷与社区控制流
 
 - 先对照 `references/` 社区适配器的**真实顺序**（博客园：DNR Origin/Referer → 原始 XSRF cookie → `POST /api/posts`）；clean-room 复刻行为，不 vendor GPL。
 - 写能力探测必须使用**能触发业务门闸**的载荷（非空 title/body 等）。  
-  **禁止**：用空标题探测，再把「标题不能为空」解释成「博客已开通」。
-- **禁止**：把「任意 / 未知 4xx」解释成已开通；仅白名单「已过写门闸」的校验错误（如敏感词）或 `ok && id` 正信号可标 writeReady。
+  **禁止**：用空标题探测，再把「标题不能为空」解释成 `opened`。
+- `interpret*`：**禁止**把「任意 / 未知 4xx」标成 `opened`（空标题 / 未知 4xx → `unknown`）。侧栏把 `unknown` **映射为乐观 `ready`**（PAT UI），勿与「已确认开通」混为一谈。
 - 决策逻辑抽成纯函数（如 `interpretCnblogsBlogProbeResponse`），用 **live 响应 fixture** 单测锁死。
 - deliver **不要**重跑副作用写探测；共用 `postCnblogsDraft` / 判定函数即可。
 - deliver **禁止**调用 `i.cnblogs.com/api/user`（侧栏 nick enrichment 可以；测例须 `apiUserHits === 0`，禁止 `>= 0` 空断言）。
@@ -112,8 +128,8 @@ apps/extension/
 
 | 要保护的行为 | 最低测例要求 |
 |--------------|----------------|
-| 侧栏状态文案 | `AuthResult → authResultToUiState`（未开通→去开通；未确认→打开后台；可用不得在未开通 fixture 下出现） |
-| 写门闸探测 | **live** 失败体；空标题 ⇒ 不得标可用；**未知 4xx ⇒ null** |
+| 侧栏状态文案 | `AuthResult → authResultToUiState`（未开通→去开通；需重载→打开扩展页；**无**待确认/打开后台；未开通 fixture 不得「可用」） |
+| 写门闸探测 | **live** 失败体；空标题 ⇒ interpret=`unknown`（≠opened）；未知 4xx ⇒ 侧栏乐观 ready + PAT，非待确认 |
 | deliver 契约 | mock 成功 + 业务 403 产品句；`apiUserHits === 0`；源码锁无「写会话未就绪」 |
 | 连接发现 | `linggo-api`：`:5173` HTTP 500 不得当连接成功 |
 | 注册表/SW | `registry.test.js` 真 import；`need_setup` 在允许 kind 内 |
@@ -142,6 +158,21 @@ pnpm --filter @linggo/extension test
 ```
 
 `platforms/registry.test.js` 会真正 `import` 注册表与 `sign.js`，防止「注释弄挂 SW」静默破坏。
+
+## 改完收口（禁死代码叠轨）
+
+与仓库根 [`AGENTS.md`](../../AGENTS.md)「改完收口」同原则；扩展常见坑：
+
+| 落地了… | 立刻删 / 改 |
+|---------|-------------|
+| 新 `checkSession` / 轻探测 | deliver 内旧 `checkAuth` / `enrichApiUser:false` / 无调用方的探测选项 |
+| 新 claim 键格式 | `publish-runtime` 的 `jobId`/`outboxId` 回退；注释与 Plan 里的旧 `jobId:attempts` |
+| 新 UI 字段（PAT CTA 等） | 平行的 `credentialAction*`；popup 双读 caps+features 做同一判断 |
+| 新常量文案 | barrel 导出但 popup 硬编码副本；或常量从未被读 |
+| 删掉的钩子 / 文件 | `types.js` 幽灵属性；`REFERENCES` / Plan 旧路径 |
+| 新 VERSION | Plan/PRODUCT 勿把落地桥号写成「当前唯一」而不标注已递增 |
+
+宣称完成前：`rg` 旧符号引用为 0；`pnpm --filter @linggo/extension test`；bump `VERSION`。
 
 ## 改完收尾
 

@@ -50,8 +50,8 @@ test("cnblogs e2e: claim payload is markdown draft (assistant receive contract)"
   assert.equal(job.deliveryMode, "draft");
   assert.match(
     String(job.clientDeliveryKey),
-    new RegExp(`^${job.jobId}:\\d+$`),
-    "clientDeliveryKey must be jobId:attempts",
+    new RegExp(`^${job.jobId}:\\d+:.+`),
+    "clientDeliveryKey must be jobId:attempts:outboxId",
   );
   assert.equal(job.title, "从 CUDA 到 MUSA");
   assert.equal(job.contentHtml, "", "cnblogs claim uses markdown, not HTML");
@@ -65,14 +65,14 @@ test("cnblogs e2e: claim payload is markdown draft (assistant receive contract)"
   );
 });
 
-test("cnblogs e2e: global publish setting degrades to draft on claim", async () => {
+test("cnblogs e2e: global publish setting keeps publish on claim (PAT resolve in extension)", async () => {
   const svc = tempSvc();
   await svc.ensureDefaultTenant();
   svc.updateSettings({ bestEffortDelivery: "publish" });
-  const project = await svc.createProject({ name: "降级联调" });
+  const project = await svc.createProject({ name: "直发联调" });
   const content = await svc.createLibraryContent({
     projectId: project.id,
-    title: "降级稿",
+    title: "直发稿",
     bodyMarkdown: "正文",
   });
   await svc.publishFromLibrary({
@@ -83,9 +83,47 @@ test("cnblogs e2e: global publish setting degrades to draft on claim", async () 
   const claimed = await svc.claimExtensionJobs(5);
   const job = claimed.find((j) => j.platform === "cnblogs");
   assert.ok(job);
-  assert.equal(job.deliveryMode, "draft", "draft-only platforms must not receive publish mode");
-  assert.equal(job.degradedFromPublish, true);
-  assert.match(String(job.deliveryNote || ""), /仅支持草稿/);
+  assert.equal(
+    job.deliveryMode,
+    "publish",
+    "cnblogs has publish capability; missing PAT degrades in extension, not at claim",
+  );
+  assert.equal(job.deliveryNote, undefined);
+});
+
+test("cnblogs e2e: extension complete publish success → published", async () => {
+  const svc = tempSvc();
+  await svc.ensureDefaultTenant();
+  svc.updateSettings({ bestEffortDelivery: "publish" });
+  const project = await svc.createProject({ name: "发布完成" });
+  const content = await svc.createLibraryContent({
+    projectId: project.id,
+    title: "已发",
+    bodyMarkdown: "正文",
+  });
+  await svc.publishFromLibrary({
+    contentId: content.id,
+    platforms: ["cnblogs"],
+    actor: "e2e",
+  });
+  const claimed = await svc.claimExtensionJobs(5);
+  const job = claimed.find((j) => j.platform === "cnblogs");
+  assert.ok(job);
+
+  await svc.completeExtensionJob({
+    jobId: job.jobId,
+    outboxId: job.outboxId,
+    ok: true,
+    externalId: "19246558",
+    draftUrl: "https://www.cnblogs.com/cmt/p/19246558",
+    published: true,
+  });
+
+  const row = svc.db.get<{ status: string }>(
+    "SELECT status FROM publish_jobs WHERE id = ? LIMIT 1",
+    [job.jobId],
+  );
+  assert.equal(row?.status, "published");
 });
 
 test("cnblogs e2e: complete note stored as soft tip (not failure)", async () => {

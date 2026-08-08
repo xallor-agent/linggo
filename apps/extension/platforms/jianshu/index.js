@@ -8,6 +8,8 @@
  *   then fails with guidance to finish in writer (honest; do not invent endpoints).
  */
 
+import { assertDeliverSession } from "../shared/deliver-session.js";
+
 /** @type {import('../types.js').PlatformAdapter} */
 export const jianshu = {
   id: "jianshu",
@@ -25,25 +27,16 @@ export const jianshu = {
   ],
 
   async checkAuth() {
-    const res = await fetch("https://www.jianshu.com/settings/basic.json", {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-      },
-    });
-    if (!res.ok) return { ok: false, error: `auth HTTP ${res.status}` };
-    const data = await res.json().catch(() => null);
-    const nickname = data?.data?.nickname;
-    if (!nickname) return { ok: false, error: "not logged in — open jianshu.com and sign in" };
-    const avatar = String(data?.data?.avatar || "");
-    const uid = avatar.split("/")[5] || nickname;
-    return { ok: true, name: String(nickname), id: String(uid) };
+    return probeJianshuSettings();
+  },
+
+  /** Same settings probe — deliver stays clear of future sidebar enrichments. */
+  async checkSession() {
+    return probeJianshuSettings();
   },
 
   async deliver(job) {
-    const auth = await this.checkAuth();
-    if (!auth.ok) throw new Error(auth.error || "jianshu not logged in");
+    await assertDeliverSession(this);
 
     // Last-line defense: claim/SW should already degrade publish→draft via capabilities.
     if (job.deliveryMode !== "draft") {
@@ -109,6 +102,24 @@ export const jianshu = {
   },
 };
 
+/** @returns {Promise<import('../types.js').AuthResult>} */
+async function probeJianshuSettings() {
+  const res = await fetch("https://www.jianshu.com/settings/basic.json", {
+    method: "GET",
+    credentials: "include",
+    headers: {
+      Accept: "application/json",
+    },
+  });
+  if (!res.ok) return { ok: false, error: `auth HTTP ${res.status}` };
+  const data = await res.json().catch(() => null);
+  const nickname = data?.data?.nickname;
+  if (!nickname) return { ok: false, error: "not logged in — open jianshu.com and sign in" };
+  const avatar = String(data?.data?.avatar || "");
+  const uid = avatar.split("/")[5] || nickname;
+  return { ok: true, name: String(nickname), id: String(uid) };
+}
+
 /**
  * Prefer pre-resolved taxonomy; else first notebook + honest tip (S5a).
  * @param {import('../types.js').DeliveryTaxonomy | undefined} taxonomy
@@ -129,7 +140,7 @@ export async function resolveJianshuNotebookId(taxonomy) {
   }
   return {
     notebookId: notebooks[0].id,
-    warnings: ["未指定文集，已写入默认文集（列表第一项）；项目映射见设置（待接线）"],
+    warnings: ["未指定文集，已写入默认文集（列表第一项）；可在项目设置粘贴文集 ID"],
   };
 }
 

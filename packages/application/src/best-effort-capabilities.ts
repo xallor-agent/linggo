@@ -12,6 +12,10 @@ const featuresJson = require("./best-effort-platform-features.json") as Record<
  * Mirrors extension PlatformFeatures for claim-time deliveryMode resolution.
  * SoT table: `best-effort-platform-features.json` — keep in sync with
  * `apps/extension` adapters (asserted by extension registry.test + this package tests).
+ *
+ * `publish: true` = **platform capability** only (claim may send publish mode).
+ * Runtime credentials (e.g. cnblogs OpenAPI PAT) live in the extension — missing/invalid
+ * PAT must not flip this flag back to false.
  */
 export type BestEffortPlatformFeatures = {
   draft: boolean;

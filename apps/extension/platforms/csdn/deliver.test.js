@@ -29,7 +29,11 @@ describe("csdn deliver (mocked)", () => {
     calls = [];
     globalThis.chrome = {
       cookies: {
-        get: async () => null,
+        get: async ({ name } = {}) => {
+          if (name === "UserName") return { value: "csdn_user" };
+          if (name === "UserNick") return { value: "CSDN%E6%98%B5%E7%A7%B0" };
+          return null;
+        },
         getAll: async () => [],
       },
     };
@@ -80,6 +84,11 @@ describe("csdn deliver (mocked)", () => {
     assert.equal(result.externalId, "55001");
     assert.equal(result.published, false);
     assert.match(String(result.draftUrl), /articleId=55001/);
+    assert.equal(
+      calls.filter((c) => c.url.includes("getBaseInfo")).length,
+      0,
+      "deliver uses checkSession cookies, not sidebar getBaseInfo",
+    );
     const save = calls.find((c) => c.url.includes("saveArticle"));
     assert.ok(save?.body);
     const body = JSON.parse(save.body);
@@ -102,6 +111,12 @@ describe("csdn deliver (mocked)", () => {
   });
 
   it("rejects when not logged in", async () => {
+    globalThis.chrome = {
+      cookies: {
+        get: async () => null,
+        getAll: async () => [],
+      },
+    };
     globalThis.fetch = async (input) => {
       const url = String(input);
       if (url.includes("getBaseInfo")) {
@@ -128,7 +143,8 @@ describe("csdn deliver (mocked)", () => {
     const { fileURLToPath } = await import("node:url");
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "index.js"), "utf8");
     assert.doesNotMatch(src, /direct\/upload\/signature|uploadImageSrc|AccessKeyId/);
-    assert.match(src, /applyMediaProvider\(this\.mediaProviderId/);
+    assert.match(src, /prepareDeliverMedia\(this/);
+    assert.doesNotMatch(src, /applyMediaProvider\(this\.mediaProviderId/);
     assert.match(src, /mediaProviderId:\s*"csdn-obs"/);
   });
 });

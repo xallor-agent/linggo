@@ -3,16 +3,34 @@
  * Pass platform-specific URLs / cookie names / headers — keep auth rules in each adapter.
  */
 
+/** Default budget for deliver-path network calls (sidebar probes may omit timeout). */
+export const DELIVER_FETCH_TIMEOUT_MS = 20_000;
+
+/**
+ * @param {RequestInit & { timeoutMs?: number, headers?: Record<string, string> }} options
+ * @returns {RequestInit}
+ */
+function withOptionalTimeout(options = {}) {
+  const { timeoutMs, signal, ...rest } = options;
+  /** @type {RequestInit} */
+  const init = { ...rest };
+  if (signal) init.signal = signal;
+  else if (timeoutMs && typeof AbortSignal !== "undefined" && AbortSignal.timeout) {
+    init.signal = AbortSignal.timeout(timeoutMs);
+  }
+  return init;
+}
+
 /**
  * @param {string} url
- * @param {RequestInit & { headers?: Record<string, string> }} [options]
+ * @param {RequestInit & { headers?: Record<string, string>, timeoutMs?: number }} [options]
  * @returns {Promise<{ ok: boolean, status: number, json: any, text: string, res: Response }>}
  */
 export async function fetchJsonWithCreds(url, options = {}) {
   const res = await fetch(url, {
     method: "GET",
     credentials: "include",
-    ...options,
+    ...withOptionalTimeout(options),
     headers: {
       Accept: "application/json",
       ...(options.headers || {}),
@@ -30,14 +48,14 @@ export async function fetchJsonWithCreds(url, options = {}) {
 
 /**
  * @param {string} url
- * @param {RequestInit & { headers?: Record<string, string> }} [options]
+ * @param {RequestInit & { headers?: Record<string, string>, timeoutMs?: number }} [options]
  * @returns {Promise<{ ok: boolean, status: number, text: string, res: Response }>}
  */
 export async function fetchTextWithCreds(url, options = {}) {
   const res = await fetch(url, {
     method: "GET",
     credentials: "include",
-    ...options,
+    ...withOptionalTimeout(options),
     headers: {
       Accept: "text/html,*/*",
       ...(options.headers || {}),

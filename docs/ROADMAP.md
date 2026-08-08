@@ -38,7 +38,7 @@ Plan（架构蓝图）描述 **Target**。本文件记录 **Status**。
 
 | ID | Status | 说明 |
 |----|--------|------|
-| **T\*** 项目↔平台 taxonomy | **plan only** | 调研与阶段、**未摸清项**见 [`plans/project-platform-taxonomy.md`](./plans/project-platform-taxonomy.md)；未开工 |
+| **T\*** 项目↔平台 taxonomy | **in progress** | T1 简书 + T2 掘金粘贴竖切已落地；T3+ / 专栏列表下拉见 [`plans/project-platform-taxonomy.md`](./plans/project-platform-taxonomy.md) |
 
 ## 真发里程碑（投递执行层）
 
@@ -47,7 +47,10 @@ Plan（架构蓝图）描述 **Target**。本文件记录 **Status**。
 | **R1** 微信公众号 **真实**草稿 | **pending** | 真 `draft/add` + 素材；`PublishJob=drafted` |
 | **R2** BestEffort **真实**草稿 | **in progress** | 知乎扩展路径 `drafted`；图床未做 |
 | **R2a** 平台运行时合同 | **done (0.7.20)** | Act on + S3/S2/S7/S8/S5a；S5b→taxonomy；见 [`plans/platform-adapter-runtime.md`](./plans/platform-adapter-runtime.md) §9 |
-| **R2b** 掘金 BestEffort 对齐 | **in progress (0.7.22)** | J1–J3 已落地（结构/Transport/`juejin-imagex`）；待人工 J5 + taxonomy T2 |
+| **R2b** 掘金 BestEffort 对齐 | **done (0.7.24)** | J1–J5：结构/Transport/ImageX/分类列表钩子/e2e+文档；人工浏览器清单见掘金 Plan（待本地勾选） |
+| **R2d** 博客园 OpenAPI PAT 直发 | **done (0.7.25+)** | Capability≠凭证；三态 PAT；resolver；invalid 不静默降级；见 [`plans/cnblogs-openapi-pat-publish.md`](./plans/cnblogs-openapi-pat-publish.md) |
+| **T2** 掘金 taxonomy | **done (竖切)** | claim 填 category/column；项目设置粘贴 ID；专栏列表 API（U5）仍 open |
+| **R2c** 公共壳 / 合同卫生 | **done (0.7.23)** | H1–H5：complete 软提示单通道、`prepareDeliverMedia`、taxonomy 诚实旗标、降级文案对账、掘金拆分；见 [`plans/platform-shell-contract-hygiene.md`](./plans/platform-shell-contract-hygiene.md) |
 | R3 更多平台 | pending | 每平台真实草稿 Exit + 责任声明 |
 | M3a/b 多租户/计费 | later | 排在 R1 / E1 主路径可用之后 |
 
