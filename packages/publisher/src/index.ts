@@ -16,6 +16,7 @@ import { JuejinExtensionOnlyPublisher } from "./juejin.js";
 import { JianshuExtensionOnlyPublisher } from "./jianshu.js";
 import { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
 import { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
+import { ToutiaoExtensionOnlyPublisher } from "./toutiao.js";
 
 abstract class BasePublisher implements Publisher, PublisherCapabilities {
   abstract readonly platform: PlatformId;
@@ -262,6 +263,7 @@ export { JuejinExtensionOnlyPublisher } from "./juejin.js";
 export { JianshuExtensionOnlyPublisher } from "./jianshu.js";
 export { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
 export { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
+export { ToutiaoExtensionOnlyPublisher } from "./toutiao.js";
 
 export const PLATFORM_IDS: PlatformId[] = [
   "stub",
@@ -272,6 +274,7 @@ export const PLATFORM_IDS: PlatformId[] = [
   "jianshu",
   "cnblogs",
   "xiaohongshu",
+  "toutiao",
 ];
 
 export function getPublisher(platform: PlatformId): Publisher {
@@ -292,6 +295,8 @@ export function getPublisher(platform: PlatformId): Publisher {
       return new CnblogsExtensionOnlyPublisher();
     case "xiaohongshu":
       return new XiaohongshuExtensionOnlyPublisher();
+    case "toutiao":
+      return new ToutiaoExtensionOnlyPublisher();
     default:
       throw new Error(`Unsupported platform: ${platform}`);
   }

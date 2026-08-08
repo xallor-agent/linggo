@@ -6,6 +6,7 @@ import {
   formatCsdnPublishAsync,
   formatJianshuPublishAsync,
   formatJuejinPublishAsync,
+  formatToutiaoPublishAsync,
   formatZhihuAsync,
   getFormatter,
 } from "@linggo/formatter";
@@ -30,6 +31,7 @@ const PLATFORM_LABEL: Partial<Record<PlatformId, string>> = {
   juejin: "掘金",
   jianshu: "简书",
   cnblogs: "博客园",
+  toutiao: "头条号",
 };
 
 export type ExtensionClaimTaxonomy = {
@@ -240,7 +242,8 @@ export async function claimExtensionJobs(
         now(),
         jobId,
       ]);
-      await svc.queue.fail(qj.id, message, { permanent: false, backoffMs: 8_000 });
+      // Permanent: never auto re-queue — failures need diagnosis; retries are manual only.
+      await svc.queue.fail(qj.id, message, { permanent: true });
     }
   }
 
@@ -333,6 +336,10 @@ const CLAIM_PREPARE: Partial<Record<PlatformId, ClaimPrepareFn>> = {
   },
   jianshu: async ({ title, bodyMarkdown }) => {
     const payload = await formatJianshuPublishAsync({ title, bodyMarkdown });
+    return { title: payload.title, contentHtml: payload.html };
+  },
+  toutiao: async ({ title, bodyMarkdown }) => {
+    const payload = await formatToutiaoPublishAsync({ title, bodyMarkdown });
     return { title: payload.title, contentHtml: payload.html };
   },
   cnblogs: async ({ title, bodyMarkdown }) => {
@@ -440,7 +447,8 @@ export async function completeExtensionJob(
       now(),
       input.jobId,
     ]);
-    await svc.queue.fail(input.outboxId, message, { permanent: false, backoffMs: 10_000 });
+    // Permanent: never auto re-queue — failures need diagnosis; retries are manual only.
+    await svc.queue.fail(input.outboxId, message, { permanent: true });
     await svc.domainEvents.emit({
       type: "PublishFailed",
       at: now(),

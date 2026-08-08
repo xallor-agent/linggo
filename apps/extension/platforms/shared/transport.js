@@ -49,6 +49,18 @@ export const TRANSPORT_SPECS = Object.freeze({
       }),
     ]),
   }),
+  /** Wechatsync tutorial warm page + article/publish on mp.toutiao.com */
+  toutiao: Object.freeze({
+    id: "toutiao",
+    rules: Object.freeze([
+      Object.freeze({
+        dnrId: 7301,
+        urlFilter: "*://mp.toutiao.com/*",
+        origin: "https://mp.toutiao.com",
+        referer: "https://mp.toutiao.com/profile_v4/graphic/publish",
+      }),
+    ]),
+  }),
 });
 
 /** Stable ids for tests / docs (cnblogs). */
@@ -61,6 +73,11 @@ export const CNBLOGS_DNR_IDS = Object.freeze({
 export const JUEJIN_DNR_IDS = Object.freeze({
   api: 7201,
   imagex: 7202,
+});
+
+/** Stable ids for tests / docs (toutiao). */
+export const TOUTIAO_DNR_IDS = Object.freeze({
+  mp: 7301,
 });
 
 /** @type {Map<string, Promise<boolean>>} */

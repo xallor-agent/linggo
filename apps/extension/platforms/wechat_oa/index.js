@@ -1,5 +1,6 @@
 /**
- * WeChat OA — server-side credentials on Linggo; no browser cookie probe.
+ * WeChat OA — Official server credentials on Linggo (ADR-0002).
+ * Extension does not read browser mp.weixin cookies or call internal MP endpoints.
  */
 
 /** @type {import('../types.js').PlatformAdapter} */
@@ -11,5 +12,5 @@ export const wechatOa = {
   authMode: "server",
   capabilities: [],
   hostPermissions: [],
-  note: "服务端凭证",
+  note: "服务端凭证：在 Linggo 设置配置 AppID/Secret；扩展不读浏览器公众号登录",
 };

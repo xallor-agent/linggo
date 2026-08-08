@@ -1,10 +1,13 @@
 /**
  * Map AuthResult → sidebar UiPlatformState (extension is SoT for status copy).
- * Adapters must supply setupUrl for need_blog / need_reload —
+ * Adapters must supply setupUrl for need_* / probe_* —
  * no shared platform default URL.
  *
- * Product states (cnblogs): 需登录 | 未开通 | 需重载 | 可用(/仅草稿|/令牌失效).
+ * Product states: 需登录 | 未开通 | 需重载 | 探测受阻 | 网络异常 | 可用(/仅草稿|/令牌失效|/仅登录检测).
  * No「待确认」/ inconclusive — gray write probes are optimistic ready + PAT CTA.
+ *
+ * setupKind is display-only (summary / default CTA label). Business logic must use
+ * AuthResult.ok + AuthResult.code (or throw), never `if (setupKind === …)`.
  */
 
 /**
@@ -53,6 +56,28 @@ export function authResultToUiState(result) {
       error: result?.error || "未开通博客",
       actionUrl: result?.setupUrl,
       actionLabel: "去开通",
+    };
+  }
+
+  if (result?.code === "probe_blocked") {
+    return {
+      kind: "need_setup",
+      setupKind: "blocked",
+      detail: "探测受阻",
+      error: result?.error || "探测请求被拦截，请打开平台页面后刷新侧栏",
+      actionUrl: result?.setupUrl,
+      actionLabel: result?.actionLabel || "打开平台",
+    };
+  }
+
+  if (result?.code === "probe_network") {
+    return {
+      kind: "need_setup",
+      setupKind: "network",
+      detail: "网络异常",
+      error: result?.error || "探测超时或网络失败，请检查网络后重试",
+      actionUrl: result?.setupUrl,
+      actionLabel: result?.actionLabel || "打开平台",
     };
   }
 

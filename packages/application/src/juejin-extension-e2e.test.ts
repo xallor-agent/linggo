@@ -95,6 +95,24 @@ test("juejin e2e: platform failure text is exactly extension complete error (SoT
   );
 });
 
+test("juejin e2e: complete fail parks outbox permanently (no auto-retry)", async () => {
+  const svc = tempSvc();
+  const job = await enqueueAndClaim(svc);
+
+  await svc.completeExtensionJob({
+    jobId: job.jobId,
+    outboxId: job.outboxId,
+    ok: false,
+    error: "抱歉，您的账户目前受到限制，暂时无法发布文章。",
+  });
+
+  const out = svc.db.get<{ processed_at: string | null }>(
+    "SELECT processed_at FROM outbox WHERE id = ? LIMIT 1",
+    [job.outboxId],
+  );
+  assert.ok(out?.processed_at, "outbox must be parked; BestEffort never auto re-queues");
+});
+
 test("juejin e2e: extension complete success draft → drafted", async () => {
   const svc = tempSvc();
   const job = await enqueueAndClaim(svc);

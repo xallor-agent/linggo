@@ -42,12 +42,19 @@ test("claim: never silently upgrades draft→publish", () => {
 });
 
 test("FEATURES SoT lists all BestEffort deliverable platforms", () => {
-  for (const id of ["zhihu", "csdn", "juejin", "jianshu", "cnblogs"] as const) {
+  for (const id of ["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "toutiao"] as const) {
     const f = BEST_EFFORT_PLATFORM_FEATURES[id];
     assert.ok(f, id);
     assert.equal(typeof f.draft, "boolean");
     assert.equal(typeof f.publish, "boolean");
   }
+});
+
+test("claim: toutiao keeps publish (live save:1 contract)", () => {
+  const r = resolveClaimDeliveryMode("toutiao", "publish");
+  assert.equal(r.deliveryMode, "publish");
+  assert.equal(r.degradedFromPublish, false);
+  assert.equal(BEST_EFFORT_PLATFORM_FEATURES.toutiao?.publish, true);
 });
 
 test("H4: degraded publish→draft message locks with extension copy", () => {

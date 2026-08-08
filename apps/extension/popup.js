@@ -8,6 +8,8 @@
  * 3) connect Linggo API in parallel (bridge card)
  */
 
+import { platformIconUrl } from "./platforms/shared/platform-icons.js";
+
 /** @type {boolean} */
 let bridgeConnected = false;
 
@@ -21,10 +23,6 @@ let platformStates = {};
 let rowToast = null;
 /** @type {ReturnType<typeof setTimeout> | null} */
 let rowToastTimer = null;
-
-function shortLabel(name) {
-  return name.slice(0, 1);
-}
 
 function formatTime(iso) {
   if (!iso) return "—";
@@ -110,31 +108,20 @@ function renderPlatforms(states) {
   const list = document.getElementById("platformList");
   list.innerHTML = "";
 
-  let available = 0;
-  let needLogin = 0;
-  let needBlog = 0;
-  let needReload = 0;
-  let unchecked = 0;
-  let checking = 0;
-
   for (const p of platformMeta) {
     const state = platformStates[p.id] || { kind: "checking" };
-    if (state.kind === "ok") available += 1;
-    else if (state.kind === "need_login") needLogin += 1;
-    else if (state.kind === "need_setup") {
-      if (state.setupKind === "reload") needReload += 1;
-      else needBlog += 1;
-    } else if (state.kind === "checking") checking += 1;
-    else if (state.kind !== "server") unchecked += 1;
 
     const row = document.createElement("div");
     row.className = "platform-row";
     row.dataset.platformId = p.id;
 
-    const icon = document.createElement("div");
+    const icon = document.createElement("img");
     icon.className = "platform-icon";
-    icon.style.background = p.color;
-    icon.textContent = shortLabel(p.name);
+    icon.alt = "";
+    icon.width = 28;
+    icon.height = 28;
+    icon.decoding = "async";
+    icon.src = platformIconUrl(p.id);
 
     const main = document.createElement("div");
     main.className = "platform-main";
@@ -252,23 +239,6 @@ function renderPlatforms(states) {
     }
 
     list.append(row);
-  }
-
-  const summary = document.getElementById("platformSummary");
-  const setupTotal = needBlog + needReload;
-  const settled = available + needLogin + setupTotal + unchecked;
-  /** @type {string[]} */
-  const setupParts = [];
-  if (needBlog > 0) setupParts.push(`${needBlog} 未开通`);
-  if (needReload > 0) setupParts.push(`${needReload} 需重载`);
-  const setupPart = setupParts.length ? ` · ${setupParts.join(" · ")}` : "";
-
-  if (checking > 0 && settled === 0) {
-    summary.textContent = "检测中…";
-  } else if (checking > 0) {
-    summary.textContent = `${available} 可用 · ${needLogin} 需登录${setupPart} · ${checking} 检测中`;
-  } else {
-    summary.textContent = `${available} 可用 · ${needLogin} 需登录${setupPart} · ${unchecked} 未检测`;
   }
 }
 
@@ -418,9 +388,6 @@ async function autoConnect() {
     document.getElementById("bridgeDot").className = "status-dot bad";
     document.getElementById("bridgeTitle").textContent = "扩展异常";
     document.getElementById("bridgeMeta").textContent = "API · —";
-    if (!platformMeta.length) {
-      document.getElementById("platformSummary").textContent = "无法检测平台";
-    }
     setFeedback(err instanceof Error ? err.message : String(err), "bad");
   }
 }

@@ -8,12 +8,14 @@ BestEffort 平台由本扩展执行，**不再**使用 Node Runner / 手拷 Cook
 | 知乎 | ✅ | 草稿 / 直发（设置 `bestEffortDelivery`） |
 | CSDN | ✅ | 同一 `saveArticle`：草稿 / 直发 |
 | 掘金 | ✅ | draft/create；直发 article/publish |
-| 简书 | ✅ | Writer 草稿（社区无直发 API；需设置「发送到编辑区」） |
-| 小红书 | ✅ | 仅登录检测（投递待社区公开长文 API） |
-| 公众号 | 服务端凭证 | — |
-| 其余 | 占位 | — |
+| 简书 | ✅（403→探测受阻，非假需登录） | Writer 草稿（社区无直发 API；需设置「发送到编辑区」） |
+| 小红书 | ✅ | 仅登录检测（投递未接线：私有长文协议） |
+| 头条号 | ✅ | 图文草稿（`save:0`）+ 直发（`save:1`，live 抓包）；封面/图床仍简陋 |
+| 公众号 | 服务端凭证（设置 AppID/Secret） | Official API；扩展不读浏览器登录 |
+| 其余（如 B 站） | 占位 | — |
 
-平台增删与 Agent 约定见 [`AGENTS.md`](./AGENTS.md)。
+平台增删与 Agent 约定见 [`AGENTS.md`](./AGENTS.md)。  
+侧栏品牌图标：`icons/platforms/` 下站点 favicon（与 Wechatsync adapter `icon` URL 同源下载），见 `platforms/shared/platform-icons.js`。
 
 ## 安装（Chrome / Edge）
 

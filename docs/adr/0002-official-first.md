@@ -18,3 +18,7 @@ Accepted
 
 - Cloud 不做 Cookie vault。
 - 能力矩阵按平台声明 supportsDraft / supportsPublish 等。
+- **WeChat Official Account（公众号）**
+  - Extension does **not** read browser login cookies on `mp.weixin.qq.com`
+  - Extension does **not** call internal MP endpoints (e.g. `operate_appmsg`)
+  - Delivery requires Official API integration (AppID/Secret on Linggo server); sidebar shows server-credential status only

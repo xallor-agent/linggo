@@ -71,7 +71,7 @@ export async function fetchTextWithCreds(url, options = {}) {
  * @returns {Promise<{ name: string, value: string } | null>}
  */
 export async function cookiePresent(input) {
-  if (!chrome.cookies?.get) return null;
+  if (typeof chrome === "undefined" || !chrome.cookies?.get) return null;
   const { urls, names } = input;
   for (const url of urls) {
     for (const name of names) {

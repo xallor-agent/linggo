@@ -27,7 +27,7 @@ import {
 
 const DEFAULT_API = "http://127.0.0.1:5173";
 const ALARM = "linggo-tick";
-const VERSION = "0.7.33";
+const VERSION = "0.7.43";
 
 /** Open UI in the browser side panel when the toolbar icon is clicked. */
 if (chrome.sidePanel?.setPanelBehavior) {

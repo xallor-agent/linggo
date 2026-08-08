@@ -27,15 +27,22 @@
  * @typedef {'none' | 'present' | 'invalid'} PublishCredentialStatus
  *   Runtime credential availability (extension SoT). Distinct from features.publish (capability).
  *
+ * @typedef {'need_blog' | 'need_reload' | 'probe_blocked' | 'probe_network'} AuthResultCode
+ *   AuthResult.code is sidebar/session probe only — not a universal ErrorResult.
+ *   Prefix rules:
+ *   - need_*   user-action business gates (blog not opened, reload extension)
+ *   - probe_*  probe-layer failures (WAF/blocked, network/timeout)
+ *   - publish_* / credential_* / rate_limit — never on AuthResult (use complete.error / throw)
+ *   Unauthenticated login failure: omit code → UI need_login.
+ *
  * @typedef {Object} AuthResult
  * @property {boolean} ok
  * @property {string} [name]
  * @property {string} [id]
  * @property {string} [error]
- * @property {'need_blog' | 'need_reload'} [code]
- *   need_blog = blog not opened; need_reload = extension transport (e.g. DNR) not ready.
+ * @property {AuthResultCode} [code]
  *   No inconclusive/「待确认」— gray write probes are optimistic ready + PAT UI.
- * @property {string} [setupUrl]    「去开通 / 打开扩展页」target
+ * @property {string} [setupUrl]    「去开通 / 打开扩展页 / 打开平台」target
  * @property {PublishCredentialStatus} [publishCredentialStatus]
  * @property {string} [actionLabel]  e.g. 配置令牌 / 重新配置 (ok + credential CTA)
  * @property {string} [actionUrl]
@@ -68,7 +75,7 @@
  * @typedef {Object} PlatformAdapter
  * @property {string} id                 Stable id (matches Linggo PlatformId)
  * @property {string} name               UI label
- * @property {string} color              Avatar chip
+ * @property {string} color              Legacy / fallback accent (side panel uses icons/platforms/<id>.svg)
  * @property {string} loginUrl           「去登录」target
  * @property {AuthMode} authMode
  * @property {PlatformCapability[]} capabilities
@@ -98,7 +105,9 @@
  * @property {string} [error]
  * @property {string} [actionUrl]
  * @property {string} [actionLabel]
- * @property {'blog' | 'reload'} [setupKind]  Subtype when kind=need_setup
+ * @property {'blog' | 'reload' | 'blocked' | 'network'} [setupKind]
+ *   Display-only subtype when kind=need_setup (derived from AuthResult.code in auth-ui).
+ *   Must not drive deliver/claim/business logic — assert `code`, not setupKind.
  * @property {PublishCredentialStatus} [publishCredentialStatus]
  *
  * @typedef {Object} MediaProvider

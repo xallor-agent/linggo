@@ -34,7 +34,7 @@ const FEATURES_SOT = JSON.parse(
 describe("extension platform registry", () => {
   it("loads adapters without syntax/import errors", () => {
     assert.ok(PLATFORMS.length >= 5);
-    for (const id of ["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu"]) {
+    for (const id of ["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu", "toutiao"]) {
       assert.equal(getPlatform(id)?.id, id, id);
       assert.equal(typeof getPlatform(id)?.checkAuth, "function", `${id}.checkAuth`);
     }
@@ -42,6 +42,12 @@ describe("extension platform registry", () => {
     assert.equal(typeof getPlatform("jianshu")?.deliver, "function");
     assert.equal(typeof getPlatform("cnblogs")?.deliver, "function");
     assert.equal(typeof getPlatform("xiaohongshu")?.deliver, "undefined");
+    assert.equal(typeof getPlatform("toutiao")?.deliver, "function");
+    assert.equal(getPlatform("toutiao")?.authMode, "browser");
+    assert.ok(getPlatform("toutiao")?.capabilities?.includes("detect"));
+    assert.ok(getPlatform("toutiao")?.capabilities?.includes("draft"));
+    assert.ok(getPlatform("toutiao")?.capabilities?.includes("publish"));
+
   });
 
   it("lists UI meta without functions", () => {
@@ -59,7 +65,7 @@ describe("extension platform registry", () => {
 
   it("marks deliverable platforms (not xhs detect-only)", () => {
     const ids = deliverablePlatformIds().sort();
-    assert.deepEqual(ids, ["cnblogs", "csdn", "jianshu", "juejin", "zhihu"]);
+    assert.deepEqual(ids, ["cnblogs", "csdn", "jianshu", "juejin", "toutiao", "zhihu"]);
   });
 
   it("deliverable adapters implement checkSession (not checkAuth in deliver)", () => {
@@ -111,6 +117,19 @@ describe("extension platform registry", () => {
     );
   });
 
+  it("ships downloaded brand favicon for every registered platform id", async () => {
+    const { access } = await import("node:fs/promises");
+    const { join, dirname } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const { PLATFORM_ICON_FILES } = await import("./shared/platform-icons.js");
+    const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+    for (const p of PLATFORMS) {
+      const file = PLATFORM_ICON_FILES[p.id];
+      assert.ok(file, `PLATFORM_ICON_FILES missing ${p.id}`);
+      await access(join(root, "icons", "platforms", file));
+    }
+  });
+
   it("collects host permissions for new platforms", () => {
     const hosts = collectHostPermissions().join(" ");
     assert.match(hosts, /zhihu/);
@@ -121,6 +140,7 @@ describe("extension platform registry", () => {
     assert.match(hosts, /jianshu/);
     assert.match(hosts, /cnblogs/);
     assert.match(hosts, /xiaohongshu|edith/);
+    assert.match(hosts, /mp\.toutiao/);
     assert.doesNotMatch(hosts, /upload\.cnblogs/);
     assert.equal(getPlatform("cnblogs")?.transportSpecId, "cnblogs");
     assert.equal(typeof getPlatform("cnblogs")?.ensureTransport, "undefined");

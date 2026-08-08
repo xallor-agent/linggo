@@ -112,6 +112,6 @@ export type AgentMessage = {
   text: string;
 };
 
-export type PublishTab = "tasks" | "platforms" | "history";
+export type PublishTab = "tasks" | "history";
 
 export type LibraryStageAction = "drafting" | "ready" | "published";

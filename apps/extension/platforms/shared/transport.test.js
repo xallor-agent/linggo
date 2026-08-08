@@ -74,6 +74,27 @@ describe("ensureTransportSpec", () => {
     assert.equal(getCalls, 1, "concurrent ensure must share one getDynamicRules");
   });
 
+  it("installs toutiao mp Origin/Referer rules", async () => {
+    /** @type {any[]} */
+    const added = [];
+    globalThis.chrome = {
+      runtime: { id: "linggo-test-ext" },
+      declarativeNetRequest: {
+        RuleActionType: { MODIFY_HEADERS: "modifyHeaders" },
+        HeaderOperation: { SET: "set" },
+        ResourceType: { XMLHTTPREQUEST: "xmlhttprequest" },
+        getDynamicRules: async () => [],
+        updateDynamicRules: async ({ addRules }) => {
+          added.push(...(addRules || []));
+        },
+      },
+    };
+    const { TOUTIAO_DNR_IDS } = await import("./transport.js");
+    assert.equal(await ensureTransportSpec("toutiao"), true);
+    assert.equal(added.length, 1);
+    assert.equal(added[0].id, TOUTIAO_DNR_IDS.mp);
+  });
+
   it("installs juejin api + imagex Origin/Referer rules", async () => {
     /** @type {any[]} */
     const added = [];

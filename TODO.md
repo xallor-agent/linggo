@@ -22,7 +22,13 @@
 - [x] 简书 notebook **S5b/T1** 竖切：映射表 + claim taxonomy + HTTP + 项目设置粘贴 ID（扩展拉 notebooks 下拉未做）
 - [x] 掘金 J1–J3（扩展 **0.7.22**）：TransportSpec + `juejin-imagex` MediaProvider（模块化，未堆进 index.js）
 - [ ] 掘金 J5 人工验收 + 可选 e2e：[`docs/plans/juejin-besteffort-parity.md`](docs/plans/juejin-besteffort-parity.md)
-- [ ] 简书：公司网易 403 时需换网络验证真草稿
+- [x] 简书/小红书/头条探测分型（`probe_blocked`/`probe_network`；扩展 **0.7.38**）；头条 planned→detect
+- [x] 头条号图文草稿 deliver（Wechatsync tutorial `article/publish`；扩展 **0.7.39**）
+- [x] 头条号直发（live `save:1`+`entrance=main`；扩展 **0.7.40**）；小红书仍 detect-only
+- [ ] 简书：探测已分型；**真草稿**仍建议在非公司网/WAF 环境验收（403 时侧栏不再假「需登录」）
+- [ ] **简书直发（阻塞）**：当前仅 Writer notes 草稿（无 publish capability）。2026-08-08 联调：点发布要求**绑定手机号**，验证码一直收不到 → **live 抓包暂停**；账号侧绑手机/换号可用后再抓「发布」合同并接线
+- [ ] 头条号：人工验收草稿/直发；图床/封面；`_signature`/挑战页若挡写再评估
+- [ ] **小红书（延后）**：live 长文链已备忘（渲图→`v2/note`），链路重（ProseMirror/图床/反爬）；需另抓「上传图文」与「存草稿」+ 签名方案后再评估 deliver — [`docs/plans/xiaohongshu-besteffort-capture.md`](docs/plans/xiaohongshu-besteffort-capture.md)
 
 ## 产品
 

@@ -107,4 +107,19 @@ describe("parseJuejinApiError / formatJuejinWriteError", () => {
     });
     assert.equal(msg, "服务繁忙");
   });
+
+  it("account restriction keeps draft link but not 分类 tip", () => {
+    const msg = formatJuejinWriteError({
+      status: 200,
+      json: {
+        err_no: 1,
+        err_msg: "抱歉，您的账户目前受到限制，暂时无法发布文章。",
+      },
+      draftUrl: "https://juejin.cn/editor/drafts/9",
+      phase: "publish",
+    });
+    assert.match(msg, /受到限制/);
+    assert.match(msg, /editor\/drafts\/9/);
+    assert.doesNotMatch(msg, /补全分类/);
+  });
 });

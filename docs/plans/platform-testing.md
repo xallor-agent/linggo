@@ -15,6 +15,7 @@
 | Publish（若 capabilities 含 publish） | 成功或 partial（草稿已建、publish 失败带 draftUrl） |
 | Publish 不可用 | claim/SW 降级为 draft，或产品句失败；禁止静默当已直发 |
 | 防假绿 | 禁止 `hits >= 0`、禁止只 assert「函数存在」冒充投递成功 |
+| complete 失败 | application e2e：`ok:false` → outbox **`permanent`**（有 `processed_at`），禁止自动再认领 |
 
 ## 强烈建议
 

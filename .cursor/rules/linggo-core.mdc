@@ -32,14 +32,16 @@ alwaysApply: true
 
 - **内容库**：列表、组织、阶段、发送到平台草稿。
 - **工作台**：编辑附属（改写、保存、预览、AI）；不要把「发送到平台」挂成主 CTA。
-- **发布中心**：任务队列与平台账号。
+- **发布中心**：任务队列（登录态以扩展侧边栏为准）。
 
 ## 运行时
 
 - 嵌入式 API 加载 `@linggo/application` 一次；改 application 后须**重启 Vite**。
 - AI / 手动编辑写正文须走 Application，禁止只改前端本地态。
+- **BestEffort 失败禁止自动重入队**（`permanent: true`）；只允许发布中心手动「重试」。勿加 auto-retry 设置。
 
 ## 文档
 
 - 产品定位：[`docs/VISION.md`](../../docs/VISION.md)、[`docs/PRODUCT.md`](../../docs/PRODUCT.md)
 - Agent 契约：[`docs/AGENT_SURFACE.md`](../../docs/AGENT_SURFACE.md)
+- **平台特性 / capabilities / 失败策略一变 → 同轮更新** PRODUCT、相关 `docs/plans/*`、必要时 REFERENCES / 扩展 AGENTS（细则见根 `AGENTS.md`「平台特性变更：同轮更新文档」）。

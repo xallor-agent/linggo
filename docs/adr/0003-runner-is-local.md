@@ -20,3 +20,4 @@ Zhihu / CSDN-class platforms have no partner write API. Publishing needs the use
 - Day-1 install: load unpacked extension in developer mode (store listing later).
 - Web UI shows extension heartbeat status.
 - Worker `processQueue` always releases `best_effort` jobs for the extension to claim.
+- BestEffort `complete({ ok:false })` / claim prepare failure parks the outbox **`permanent: true`** — no automatic re-claim; Publish Center **手动重试** only ([PRODUCT.md](../PRODUCT.md) Responsibility).

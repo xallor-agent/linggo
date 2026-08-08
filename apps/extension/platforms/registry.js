@@ -11,6 +11,7 @@ import { juejin } from "./juejin/index.js";
 import { jianshu } from "./jianshu/index.js";
 import { cnblogs } from "./cnblogs/index.js";
 import { xiaohongshu } from "./xiaohongshu/index.js";
+import { toutiao } from "./toutiao/index.js";
 import { wechatOa } from "./wechat_oa/index.js";
 import { planned } from "./planned.js";
 import { authResultToUiState } from "./shared/auth-ui.js";
@@ -25,6 +26,7 @@ export const PLATFORMS = [
   jianshu,
   cnblogs,
   xiaohongshu,
+  toutiao,
   wechatOa,
   ...planned,
 ];

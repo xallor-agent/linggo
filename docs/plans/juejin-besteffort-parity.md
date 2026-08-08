@@ -52,9 +52,17 @@
 
 | ID | 缺口 | 备注 |
 |----|------|------|
-| U5 | 用户「我的专栏」列表 API | T2 用粘贴专栏 ID；下拉另开 |
+| U5 | 用户「我的专栏」列表 API | T2 用粘贴分类/专栏 ID；下拉另开 |
 | U8 | 标签列表/搜索 | 非本轮 |
-| U1/U4/U6 | 强制分类标签 / brief / theme | 人工实测补 |
+| U4/U6 | brief / theme 产品规则 | 人工实测补 |
+
+### 5.1 已确认（2026-08 联调）
+
+| 项 | 结论 |
+|----|------|
+| **U1 分类** | **草稿**可 `category_id:"0"`；**直发** `article/publish` 要求有效分类（如「至少添加一个分类」）。标签也常被编辑器/API 强制。 |
+| **账户受限** | `抱歉，您的账户目前受到限制，暂时无法发布文章` 为掘金 publish 业务回包；与**反复推送/自动重试**高度相关。产品文案保留草稿链，**勿**再包成「补全分类」。 |
+| **自动重试** | **已禁止**：BestEffort 失败 outbox permanent；勿恢复 auto-retry 开关。 |
 
 ---
 
@@ -65,7 +73,7 @@
 | CSRF / brief / create / publish | `juejin/index.test.js` · `deliver.test.js` |
 | ImageX | `media/juejin-imagex/*` |
 | 分类列表 | `categories.test.js` |
-| e2e | claim markdown；complete error SoT；publish 保持 |
+| e2e | claim markdown；complete error SoT；publish 保持；**complete fail → outbox permanent** |
 
 ---
 
@@ -98,3 +106,4 @@
 | 2026-08-08 | **J3 ImageX：** `juejin-imagex/*`；扩展 **0.7.22** |
 | 2026-08-08 | **J4+J5：** `listJuejinCategories`、juejin e2e、文档；扩展 **0.7.24**（taxonomy T2 同步） |
 | 2026-08-08 | **登录假阴性：** `user/get` 缺 `aid=2608` → `err_no=2 参数错误` 被当成需登录；统一 `juejinApiUrl`；扩展 **0.7.31** |
+| 2026-08-08 | **U1 / 限流 / 禁自动重试：** 直发须分类；账户受限文案不套分类提示；BestEffort complete 失败 permanent（见 PRODUCT / AGENTS） |

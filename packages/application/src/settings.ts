@@ -40,5 +40,7 @@ export function updateAppSettings(
      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
     [KEY_DELIVERY, next.bestEffortDelivery, ts],
   );
+  // Drop retired auto-retry key if present (no more BestEffort outbox re-queue).
+  svc.db.run("DELETE FROM app_settings WHERE key = ?", ["best_effort_auto_retry"]);
   return next;
 }

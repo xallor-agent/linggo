@@ -26,7 +26,8 @@ export type PlatformId =
   | "juejin"
   | "jianshu"
   | "cnblogs"
-  | "xiaohongshu";
+  | "xiaohongshu"
+  | "toutiao";
 export type SupportTier = "official" | "best_effort" | "unsupported";
 
 export const DEFAULT_TENANT_ID = "tenant_default";

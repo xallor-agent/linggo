@@ -49,8 +49,8 @@ Obsidian / Cursor / OpenClaw 为**可选集成**（见 [docs/ECOSYSTEM.md](docs/
 
 | 层级 | 含义 | 谁跑 |
 |------|------|------|
-| **Official** | 平台正式 API | `worker` |
-| **BestEffort** | 浏览器登录态 | 本机 **Chrome 扩展** |
+| **Official** | 平台正式 API | `worker`（失败可按规则退避重试） |
+| **BestEffort** | 浏览器登录态 | 本机 **Chrome 扩展**（失败不自动重入队，仅发布中心手动重试） |
 
 ### 4. 流水线
 

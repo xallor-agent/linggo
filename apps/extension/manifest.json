@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Linggo 发布助手",
-  "version": "0.7.33",
+  "version": "0.7.43",
   "description": "Linggo 发布桥：检查登录并投递已适配内容（格式化由 Linggo 完成）。",
   "icons": {
     "16": "icons/transparent.png",
@@ -49,7 +49,8 @@
     "https://www.cnblogs.com/*",
     "https://www.xiaohongshu.com/*",
     "https://creator.xiaohongshu.com/*",
-    "https://edith.xiaohongshu.com/*"
+    "https://edith.xiaohongshu.com/*",
+    "https://mp.toutiao.com/*"
   ],
   "background": {
     "service_worker": "background.js",

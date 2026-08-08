@@ -54,7 +54,7 @@
 
 - **内容库**：文档的 SSOT 列表、组织、阶段、**发送到平台草稿**（对接发布中心）。
 - **工作台**：内容库的**编辑附属**——打开某篇、改写、保存；可选平台预览 / AI。不要把「发送到平台」挂成工作台主 CTA。
-- **发布中心**：任务队列与平台账号。入口文案须指向内容库，勿再写「在工作台发送（演示）」。
+- **发布中心**：任务队列（BestEffort 登录态以扩展侧边栏为准，不在站内平行做账号台）。入口文案须指向内容库，勿再写「在工作台发送（演示）」。
 - 禁止长期保留「界面演示 / 不会真实投递 /（演示）」等过期壳文案；能力未接通时写清**当前真实行为**（例如「加入本机发布队列」），不要假装或留假演示尾巴。
 
 ## 工作台标题
@@ -147,6 +147,7 @@
 
 - **职责切分**：浏览器登录 / 未开通博客 / 去登录·去开通 → **扩展** `checkAuth` + 侧栏；Linggo 发布中心只展示 `complete` 的 `error`（可产品向润色），**禁止**再实现第二套登录/开通判定或猜 CSRF。
 - **三问分开**：登录 / 写门禁硬负向 / 投递结果 — 勿压成一个 `ok`。侧栏「可用」= 登录且无 `need_blog`/`need_reload`；灰区（未知 4xx / 无 XSRF / 超时）乐观 ready + PAT UI，**禁止**「待确认/打开后台」；写 401→需登录；DNR 失效→需重载；Deliver 仍 fail-closed。
+- **失败不自动重试**：BestEffort `complete({ ok:false })` / claim 准备失败 → outbox **`permanent: true`**，禁止退避再入队或设置开关回潮。失败有业务原因，须定位后由用户点「重试」；自动连发易被平台当恶意行为限流/封禁。
 - **控制流跟社区**：先读 `references/` 真实顺序再 clean-room；禁止发明预检（含 deliver 路径打 `api/user`）。写探测与 deliver 共用写客户端/判定函数。
 - **每个用户可见状态 / 每次修 bug 都要有测例**：live fixture + UI 映射；禁止「任意 4xx=成功」或 `hits >= 0` 空断言；e2e 锁**当前**产品错误句。
 - **文案**：先解析 `errors[]`，产品短句 + 行动；禁止业务错误套 DNR/XSRF 外壳。
@@ -179,7 +180,8 @@
 
 4. **注释 / Plan / PRODUCT 与代码同次改**  
    - 键格式、文件路径、桥 VERSION：**代码改了就改文档**；Plan 可写「落地于 0.7.x」，当前行为以 `manifest` / 源码为准，禁止验收清单永久钉死旧版本号当「仍是现状」。  
-   - `REFERENCES.md` / Plan 里已删文件路径（如 `header-rules.js`）必须改到新位置或标明 retired。
+   - `REFERENCES.md` / Plan 里已删文件路径（如 `header-rules.js`）必须改到新位置或标明 retired。  
+   - **平台特性 / 能力面变动**另见下节「平台特性变更：同轮更新文档」——不得只改代码留过期 Plan。
 
 5. **双 SoT 只保留有理由的**  
    允许：Node claim 的 FEATURES JSON ↔ 扩展 `capabilities`（有对账测例）。  
@@ -194,12 +196,51 @@
 - [ ] claim/complete/UI 是否只消费一个字段表达同一事实？  
 - [ ] 是否存在「为了保险」的 `||` 回退会破坏新合同？  
 - [ ] 注释 / e2e 断言 / Plan 是否仍写旧格式或旧 VERSION？  
-- [ ] 扩展改动是否 bump VERSION，且文档不把旧桥号写成当前唯一真相？
+- [ ] 扩展改动是否 bump VERSION，且文档不把旧桥号写成当前唯一真相？  
+- [ ] 平台能力 / 行为是否已同步 PRODUCT / 相关 Plan（见下节）？
 
 扩展侧补充清单见 [`apps/extension/AGENTS.md`](apps/extension/AGENTS.md)「改完收口」。
 
+## 平台特性变更：同轮更新文档
+
+**教训（2026-08）：** 适配器 `capabilities` / claim 合同 / 失败策略（如禁自动重试、掘金必填分类、侧栏灰区乐观 ready）已改，文档仍写旧现状 → 后续代理按过期 Plan/PRODUCT 实现或验收，绿测也挡不住产品叙事分叉。
+
+### 触发（任一即须同步文档）
+
+- 扩展 `capabilities` / `features`（draft、publish、taxonomy、media、transport…）
+- Application `best-effort-capabilities` / FEATURES JSON 与扩展对账面
+- 侧栏 Auth / UI 状态语义（可用、需登录、未开通、PAT、需重载等）
+- claim / complete / 降级 / 幂等键 / BestEffort 失败是否 permanent
+- 产品向错误句、支持平台列表、设置项（增删改）
+- 某平台「已支持 / 仅草稿 / 未接线」的对外表述
+
+### 必须遵守
+
+- **同轮改文档**：与代码同一变更集内更新；禁止「代码先合、文档以后再说」。宣称完成前文档须反映**当前**行为。
+- **按影响面选文件**（有则改，无则跳过；半成品标 `partial` / changelog 行，勿写「已对齐」假完成）：
+
+| 变动性质 | 优先更新 |
+|----------|----------|
+| 用户可见能力、失败策略、生命周期 | [`docs/PRODUCT.md`](docs/PRODUCT.md)、必要时 [`README.md`](README.md) / [`docs/VISION.md`](docs/VISION.md) |
+| 单平台行为、人工验收、已知坑 | `docs/plans/<platform>-*.md`（如 `juejin-besteffort-parity.md`、`cnblogs-openapi-pat-publish.md`） |
+| 分类 / 专栏 / 跨平台 taxonomy | [`docs/plans/project-platform-taxonomy.md`](docs/plans/project-platform-taxonomy.md) |
+| 运行时合同、降级、outbox | [`docs/plans/platform-adapter-runtime.md`](docs/plans/platform-adapter-runtime.md) |
+| 测约最低覆盖 | [`docs/plans/platform-testing.md`](docs/plans/platform-testing.md) |
+| 社区对照 / copy log | [`docs/REFERENCES.md`](docs/REFERENCES.md)（未对齐勿写已对齐） |
+| Agent 操作约定 | 根 [`AGENTS.md`](AGENTS.md)、[`apps/extension/AGENTS.md`](apps/extension/AGENTS.md) |
+| HTTP / Agent 表面 | [`docs/AGENT_SURFACE.md`](docs/AGENT_SURFACE.md)（若对外契约变） |
+
+- **删能力 = 删/改文案**：从「已支持」撤下或改为真实边界；Plan 验收清单里钉死的旧 VERSION / 旧产品句一并改掉或标明 superseded。
+- **新平台 / 升级接线**：检查清单最后一步包含文档同步（见扩展 `AGENTS.md`）。
+
+### 自检
+
+动手前：这次改的是能力面还是纯内部重构？若用户/下一代理会按文档理解「平台能做什么」，就必须改文档。  
+宣称完成前：对旧行为关键词（如已退役的「待确认」「自动重试」）在 `docs/` 与 `AGENTS.md` 扫一眼，不得仍写成现状。
+
 ## 文档索引
 
-- 产品与原理：[`README.md`](README.md)
+- 产品与原理：[`README.md`](README.md)、[`docs/PRODUCT.md`](docs/PRODUCT.md)、[`docs/VISION.md`](docs/VISION.md)
 - Agent / HTTP 表面：[`docs/AGENT_SURFACE.md`](docs/AGENT_SURFACE.md)
 - 参考仓与 copy log：[`docs/REFERENCES.md`](docs/REFERENCES.md)
+- 平台 Plans：[`docs/plans/`](docs/plans/)（runtime / testing / taxonomy / 各平台 parity）

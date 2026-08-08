@@ -15,6 +15,7 @@ import { CsdnFormatter, formatCsdnAsync } from "./platforms/csdn/index.js";
 import { JuejinFormatter, formatJuejinPublishAsync } from "./platforms/juejin/index.js";
 import { JianshuFormatter, formatJianshuPublishAsync } from "./platforms/jianshu/index.js";
 import { CnblogsFormatter, formatCnblogsPublishAsync } from "./platforms/cnblogs/index.js";
+import { ToutiaoFormatter, formatToutiaoPublishAsync } from "./platforms/toutiao/index.js";
 
 export { mdToHtml, prepareMarkdown, stripFrontmatter, stripWikilinks } from "./shared/md.js";
 export {
@@ -53,6 +54,10 @@ export {
   formatCnblogsPublishAsync,
   prepareCnblogsMarkdown,
 } from "./platforms/cnblogs/index.js";
+export {
+  ToutiaoFormatter,
+  formatToutiaoPublishAsync,
+} from "./platforms/toutiao/index.js";
 
 export class StubFormatter implements PlatformFormatter {
   readonly platform: PlatformId = "stub";
@@ -82,7 +87,7 @@ export function getFormatter(platform: PlatformId): PlatformFormatter {
     case "cnblogs":
       return new CnblogsFormatter();
     case "xiaohongshu":
-      // Preview-only until long-note deliver is wired.
+      // Preview-only until long-note deliver is wired (private ProseMirror + signing).
       return {
         platform: "xiaohongshu",
         format(input: { title: string; bodyMarkdown: string }): RenderedPayload {
@@ -93,12 +98,14 @@ export function getFormatter(platform: PlatformId): PlatformFormatter {
           };
         },
       };
+    case "toutiao":
+      return new ToutiaoFormatter();
     default:
       throw new Error(`No formatter for ${platform}`);
   }
 }
 
-export type PreviewPlatformId = PlatformId | "toutiao";
+export type PreviewPlatformId = PlatformId;
 
 /**
  * Workspace preview: platform-specific body HTML.
@@ -133,6 +140,11 @@ export async function renderPlatformBody(
   if (platform === "jianshu") {
     const payload = await formatJianshuPublishAsync(input);
     return { html: payload.html, contentType: "html", adapter: "jianshu" };
+  }
+
+  if (platform === "toutiao") {
+    const payload = await formatToutiaoPublishAsync(input);
+    return { html: payload.html, contentType: "html", adapter: "toutiao" };
   }
 
   if (platform === "cnblogs") {

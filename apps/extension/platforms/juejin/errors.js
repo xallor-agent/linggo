@@ -20,6 +20,7 @@ export function parseJuejinApiError(json, text, status) {
 
 /**
  * Product-facing write/publish error. Includes draft editor URL when available.
+ * Account-restriction / rate-limit must not be wrapped as「补全分类/标签」.
  * @param {{ status?: number, json?: unknown, text?: string, draftUrl?: string, phase?: 'create' | 'publish' }} opts
  */
 export function formatJuejinWriteError(opts) {
@@ -32,8 +33,11 @@ export function formatJuejinWriteError(opts) {
         ? "掘金发布失败"
         : "掘金创建草稿失败";
   }
-  if (opts.draftUrl) {
-    return `${base}（草稿已创建，可打开 ${opts.draftUrl} 补全分类/标签后发布）`;
+  if (!opts.draftUrl) return base;
+
+  // Platform soft-ban / rate limit — keep draft link, do not suggest taxonomy.
+  if (/受到限制|暂时无法发布|操作过于频繁|请求过于频繁|频率/i.test(base)) {
+    return `${base}（草稿已创建：${opts.draftUrl}）`;
   }
-  return base;
+  return `${base}（草稿已创建，可打开 ${opts.draftUrl} 补全分类/标签后发布）`;
 }

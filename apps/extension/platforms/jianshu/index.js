@@ -1,14 +1,14 @@
 /**
  * 简书 BestEffort — clean-room from Wechatsync old JianShuAdapter.
  *
- * - Auth: GET www.jianshu.com/settings/basic.json
+ * - Auth: settings/basic.json + /author/notebooks (see auth.js)
  * - Draft: POST /author/notes → PUT /author/notes/{id} with HTML content
  * - Notebook: prefer job.taxonomy (S5a); else notebooks[0] + honest warning
- * - Publish: community old driver has no publicize API → publish mode creates draft
- *   then fails with guidance to finish in writer (honest; do not invent endpoints).
+ * - Publish: community old driver has no publicize API → draft-only capabilities
  */
 
 import { assertDeliverSession } from "../shared/deliver-session.js";
+import { assertJianshuSession, checkJianshuAuth } from "./auth.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
 export const jianshu = {
@@ -27,12 +27,12 @@ export const jianshu = {
   ],
 
   async checkAuth() {
-    return probeJianshuSettings();
+    return checkJianshuAuth();
   },
 
-  /** Same settings probe — deliver stays clear of future sidebar enrichments. */
+  /** Fail-closed session gate — does not reuse sidebar UI optimism. */
   async checkSession() {
-    return probeJianshuSettings();
+    return assertJianshuSession();
   },
 
   async deliver(job) {
@@ -101,24 +101,6 @@ export const jianshu = {
     };
   },
 };
-
-/** @returns {Promise<import('../types.js').AuthResult>} */
-async function probeJianshuSettings() {
-  const res = await fetch("https://www.jianshu.com/settings/basic.json", {
-    method: "GET",
-    credentials: "include",
-    headers: {
-      Accept: "application/json",
-    },
-  });
-  if (!res.ok) return { ok: false, error: `auth HTTP ${res.status}` };
-  const data = await res.json().catch(() => null);
-  const nickname = data?.data?.nickname;
-  if (!nickname) return { ok: false, error: "not logged in — open jianshu.com and sign in" };
-  const avatar = String(data?.data?.avatar || "");
-  const uid = avatar.split("/")[5] || nickname;
-  return { ok: true, name: String(nickname), id: String(uid) };
-}
 
 /**
  * Prefer pre-resolved taxonomy; else first notebook + honest tip (S5a).

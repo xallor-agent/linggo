@@ -15,7 +15,7 @@ Linggo 是用户日用的**内容工作台与运营控制面**，核心能力在
 |------|------|
 | **内容库** | 多源吸入、项目组织、生命周期 |
 | **工作台** | **在线编辑**（Markdown）+ **AI 改稿** + 平台预览 |
-| **发布中心** | 排队、节流/定时、多平台投递、失败重试、统计 |
+| **发布中心** | 排队、节流/定时、多平台投递、失败呈现与**手动**重试、统计（BestEffort 失败不自动重入队） |
 | **设置** | 连接器、凭证、扩展桥等 |
 
 ```text
@@ -42,7 +42,7 @@ Obsidian、Cursor、OpenClaw 是**可选集成**（吸入笔记、Agent 调 API�
 
 1. **创作与 AI** — 站内在线编辑为默认写作面；AI 助手改稿、润色、结构化为产品能力（可接自有/第三方模型，经 Application，不写第二 SSOT）。
 2. **审核与内容生命周期** — Content 状态机；未批准不进入可调度待发池。
-3. **节流队列与分发** — Outbox + `ready_at` / 日配额等节奏；Official / BestEffort 投递。
+3. **节流队列与分发** — Outbox + `ready_at` / 日配额等节奏；Official / BestEffort 投递。BestEffort `complete`/`claim` 失败 outbox **permanent**，仅发布中心手动「重试」（防平台限流）。
 4. **统计与可观测** — 以 Job / 回执为账本：积压、成功率、吞吐。
 
 ## Design Principles

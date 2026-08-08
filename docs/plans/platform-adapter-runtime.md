@@ -85,9 +85,9 @@
 | ID | 问题 | 证据 / 影响 |
 |----|------|-------------|
 | **F1** | DB `idempotency_key` 只防重复**建单** | `tenant:noteVersion:platform`；不防扩展侧重复 POST |
-| **F2** | claim 可对 `failed` 再投递 | `attempts++` 后再次 deliver；平台侧可能多份草稿 |
-| **F3** | 无 `clientDeliveryKey` / 平台侧去重约定 | 双击、SW 重试、complete 失败重入均可能双稿 |
-| **F4** | 无「重复 submit」测例合同 | cnblogs deliver 测例强在业务错误，弱在幂等 |
+| **F2** | ~~complete 失败后 outbox 退避自动再认领~~ | **已收口（2026-08）**：BestEffort `complete`/`claim` 失败 → `permanent: true`，**禁止**自动重入队；仅发布中心手动「重试」会 `retryPublishJob` 再入队。自动连发易触发平台限流（如掘金「账户受到限制」）。 |
+| **F3** | SW / 双击重复 deliver | 已有 `clientDeliveryKey = jobId:attempts:outboxId` + `withDeliveryGuard`（同进程）；SW 重启后仍靠人工勿狂点重试 |
+| **F4** | 「重复 submit」测例合同不均 | cnblogs / publish-runtime 有 guard 测；各平台业务错误测强于幂等测 |
 
 ### G. Application / Formatter 分发
 

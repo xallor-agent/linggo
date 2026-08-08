@@ -23,18 +23,6 @@ function mapJobStatus(status: string): JobStatus {
   }
 }
 
-function taskOverall(statusList: JobStatus[]): JobStatus {
-  if (statusList.some((s) => s === "failed")) return "failed";
-  if (statusList.some((s) => s === "sending" || s === "pending")) return "sending";
-  return "success";
-}
-
-function tierLabel(tier: string): string {
-  if (tier === "official") return "官方";
-  if (tier === "best_effort") return "BestEffort";
-  return "规划中";
-}
-
 type TaskGroup = {
   key: string;
   title: string;
@@ -84,12 +72,12 @@ function groupJobs(jobs: ApiPublishJob[]): TaskGroup[] {
 
 const TABS: Array<{ key: PublishTab; label: string }> = [
   { key: "tasks", label: "发布任务" },
-  { key: "platforms", label: "平台账号" },
   { key: "history", label: "历史记录" },
 ];
 
 export function PublishPage() {
   const { state, setPublishTab } = useApp();
+  const publishTab: PublishTab = state.publishTab === "history" ? "history" : "tasks";
   const [jobs, setJobs] = useState<ApiPublishJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [bridgeHint, setBridgeHint] = useState("");
@@ -163,7 +151,7 @@ export function PublishPage() {
             onClick={() => setPublishTab(t.key)}
             className={cn(
               "pb-1.5 text-sm transition-colors",
-              state.publishTab === t.key
+              publishTab === t.key
                 ? "border-b border-ink font-medium text-ink"
                 : "border-b border-transparent text-muted hover:text-ink",
             )}
@@ -174,7 +162,7 @@ export function PublishPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto px-6 py-4">
-        {state.publishTab === "tasks" && (
+        {publishTab === "tasks" && (
           <>
             {loading ? (
               <p className="py-12 text-center text-sm text-muted">加载中…</p>
@@ -184,19 +172,14 @@ export function PublishPage() {
               </p>
             ) : (
               <div className="space-y-4">
-                {tasks.map((t) => {
-                  const overall = taskOverall(t.lines.map((l) => l.status));
-                  return (
+                {tasks.map((t) => (
                     <article key={t.key} className="border-b border-line py-4 last:border-0">
-                      <header className="mb-3 flex items-start justify-between gap-3">
-                        <div>
-                          <h3 className="font-display font-semibold">{t.title}</h3>
-                          <p className="mt-0.5 text-xs text-muted">
-                            {formatDateTime(t.createdAt)}
-                            {t.contentId ? ` · ${t.contentId.slice(0, 8)}…` : ""}
-                          </p>
-                        </div>
-                        <StatusPill status={overall} />
+                      <header className="mb-3">
+                        <h3 className="font-display font-semibold">{t.title}</h3>
+                        <p className="mt-0.5 text-xs text-muted">
+                          {formatDateTime(t.createdAt)}
+                          {t.contentId ? ` · ${t.contentId.slice(0, 8)}…` : ""}
+                        </p>
                       </header>
                       <ul className="space-y-2">
                         {t.lines.map((l) => (
@@ -251,9 +234,15 @@ export function PublishPage() {
                               )}
                               {(l.status === "sending" || l.status === "pending") && (
                                 <span className="text-xs text-muted">
-                                  {["zhihu", "csdn", "juejin", "jianshu", "cnblogs"].includes(
-                                    l.platformId,
-                                  )
+                                  {[
+                                    "zhihu",
+                                    "csdn",
+                                    "juejin",
+                                    "jianshu",
+                                    "cnblogs",
+                                    "toutiao",
+                                    "xiaohongshu",
+                                  ].includes(l.platformId)
                                     ? "等待扩展认领…"
                                     : "等待 Worker…"}
                                 </span>
@@ -263,59 +252,13 @@ export function PublishPage() {
                         ))}
                       </ul>
                     </article>
-                  );
-                })}
+                ))}
               </div>
             )}
           </>
         )}
 
-        {state.publishTab === "platforms" && (
-          <div className="divide-y divide-line">
-            {state.platforms.map((p) => (
-              <article key={p.id} className="flex flex-wrap items-center gap-3 py-4">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-baseline gap-2">
-                    <strong>{p.name}</strong>
-                    <span className="text-xs text-muted">{tierLabel(p.tier)}</span>
-                  </div>
-                  <p className="mt-0.5 text-sm text-muted">
-                    {["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu"].includes(p.id)
-                      ? p.id === "xiaohongshu"
-                        ? "扩展可检测登录；投递待社区公开长文 API"
-                        : "由 Linggo 发布助手扩展持有登录态（当前账号以侧边栏为准）"
-                      : p.id === "wechat_oa"
-                        ? "服务端 AppID/Secret（官方）"
-                        : p.connected
-                          ? "已标记（演示）"
-                          : "未接入"}
-                  </p>
-                </div>
-                {["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu"].includes(p.id) ? (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={() =>
-                      toast("请在浏览器扩展侧边栏中查看登录态，并点「立即认领」")
-                    }
-                  >
-                    打开扩展说明
-                  </Button>
-                ) : (
-                  <Button
-                    variant="link"
-                    size="sm"
-                    onClick={() => toast(p.id === "wechat_oa" ? "请配置 WECHAT 环境变量" : "平台尚未接入")}
-                  >
-                    {p.connected ? "管理" : "未接入"}
-                  </Button>
-                )}
-              </article>
-            ))}
-          </div>
-        )}
-
-        {state.publishTab === "history" && (
+        {publishTab === "history" && (
           <>
             {!historyLines.length ? (
               <p className="py-12 text-center text-sm text-muted">暂无历史记录。</p>

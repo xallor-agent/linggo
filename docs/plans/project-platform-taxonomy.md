@@ -95,7 +95,7 @@ Linggo 内容库有 **项目**（例：`Python`）。批量/单篇投递到各 B
 
 | 问题 | 状态 |
 |------|------|
-| 掘金：仅草稿时填 `category_id`，不 publish——分类是否保留在草稿箱 UI | **未实测** |
+| 掘金：仅草稿时填 `category_id`，不 publish——分类是否保留在草稿箱 UI | **未实测**（直发已确认：无有效分类则 publish 拒；见 juejin-besteffort-parity §5.1） |
 | 掘金：publish 不传 `column_ids` 与传空数组是否等价 | **未实测** |
 | CSDN：草稿保存带 categories，直发是否必须非空 | **未实测** |
 | 博客园：只填 `collectionIds` 不填 `categoryIds` 是否接受 | **未实测** |

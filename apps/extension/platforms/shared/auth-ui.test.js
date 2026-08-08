@@ -117,4 +117,34 @@ describe("authResultToUiState", () => {
   it("maps plain failure to need_login", () => {
     assert.equal(authResultToUiState({ ok: false, error: "nope" }).kind, "need_login");
   });
+
+  it("maps probe_blocked to need_setup (not need_login)", () => {
+    const ui = authResultToUiState({
+      ok: false,
+      code: "probe_blocked",
+      error: "探测请求被拦截，请打开简书后刷新",
+      setupUrl: "https://www.jianshu.com/",
+      actionLabel: "打开简书",
+    });
+    assert.equal(ui.kind, "need_setup");
+    assert.equal(ui.setupKind, "blocked");
+    assert.equal(ui.detail, "探测受阻");
+    assert.equal(ui.actionUrl, "https://www.jianshu.com/");
+    assert.equal(ui.actionLabel, "打开简书");
+    assert.notEqual(ui.kind, "need_login");
+  });
+
+  it("maps probe_network to need_setup (not need_login)", () => {
+    const ui = authResultToUiState({
+      ok: false,
+      code: "probe_network",
+      error: "探测超时",
+      setupUrl: "https://mp.toutiao.com/",
+    });
+    assert.equal(ui.kind, "need_setup");
+    assert.equal(ui.setupKind, "network");
+    assert.equal(ui.detail, "网络异常");
+    assert.equal(ui.actionLabel, "打开平台");
+    assert.notEqual(ui.kind, "need_login");
+  });
 });

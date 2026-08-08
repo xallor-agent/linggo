@@ -8,6 +8,7 @@ Chrome/Edge MV3 侧边栏桥：连接本机 Linggo、探测平台登录、认领
 apps/extension/
   background.js          # SW 编排：API / claim / messaging（勿塞平台细节）
   popup.html / popup.js  # 侧边栏 UI（只渲染 registry 结果）
+  icons/platforms/<id>.{ico,png}  # 侧栏品牌图标（用社区/站点 favicon，禁止自编单字）
   platforms/
     types.js             # JSDoc 契约（DeliverJob / features / MediaProvider）
     registry.js          # ★ 唯一注册表（增删平台只改这里 + 适配器文件）
@@ -22,6 +23,7 @@ apps/extension/
 
 1. **新建** `platforms/<id>/index.js`，导出**瘦** `PlatformAdapter`：
    - 必填：`id` `name` `color` `loginUrl` `authMode` `capabilities` `hostPermissions`
+   - **图标**：同轮下载站点 favicon 到 `icons/platforms/`，并登记 `shared/platform-icons.js`（优先对照 Wechatsync adapter 的 `icon` URL；禁止自编几何占位）
    - `authMode: "browser"` → 实现 `checkAuth()`
    - 可投递 → 实现 `deliver(job)`，并把 `draft`/`publish` 写入 `capabilities`
    - 需要 DNR → 在 `shared/transport.js` 增加 `TransportSpec`，适配器只声明 `transportSpecId`（checkAuth/写门禁可直接 `ensureTransportSpec`；勿再挂 `ensureTransport` 钩子）
@@ -38,6 +40,7 @@ apps/extension/
 9. **测约**：遵守 [`docs/plans/platform-testing.md`](../../docs/plans/platform-testing.md)；运行时合同见 [`docs/plans/platform-adapter-runtime.md`](../../docs/plans/platform-adapter-runtime.md)。
 10. **投递幂等键**：claim 发 `clientDeliveryKey = jobId:attempts:outboxId`（含 outbox，避免同 attempts 重新推送撞 SW 内存 guard）；重新推送勿把 attempts 清零。
 11. **deliver ≠ checkAuth**：投递用 `checkSession()` + `assertDeliverSession`（cookie / 单次轻探测）；侧栏 nick / 写门闸 / 双 DNR 只放 `checkAuth`。`fetch*WithCreds` 投递路径可带 `timeoutMs`。
+12. **文档同轮更新**：`capabilities` / 侧栏语义 / 产品错误句 / 支持边界一变，立刻按根 [`AGENTS.md`](../../AGENTS.md)「平台特性变更：同轮更新文档」改 `PRODUCT` / 对应 Plan / `REFERENCES`（勿只 bump VERSION）。
 
 ## 掘金短清单（J1–J5）
 
@@ -101,7 +104,8 @@ apps/extension/
 - 读侧 HTML / SPA 壳**不足以**单独标 `opened`；`interpret*` 正信号仅白名单校验错误或 `ok && id`。
 - 写探测灰区（无 XSRF / 超时 / `unknown` 4xx）→ **乐观 `ready`**，进入 PAT 态（仅草稿+配置令牌）；**禁止**再造「待确认 / 打开后台」UI。Deliver 仍 fail-closed。
 - `need_blog` →「未开通」+「去开通」；`need_reload` →「需重载」+「打开扩展页」；写探测 **401 → need_login**。
-- AuthResult→UI **只在 SW/registry**（`authResultToUiState`）；popup 只渲染 `UiPlatformState`（摘要用 `setupKind` 区分未开通/需重载）。
+- AuthResult→UI **只在 SW/registry**（`authResultToUiState`）；popup 只渲染 `UiPlatformState`（摘要用 `setupKind` 区分未开通/需重载/探测受阻/网络异常）。
+- **`AuthResult.code` 前缀**：`need_*` 业务门禁；`probe_*` 探测层失败（`probe_blocked` / `probe_network`）；**禁止** `publish_*` / 投递错误进 AuthResult。`setupKind` **仅展示**，业务断言用 `code`。
 - 侧栏写探测与 deliver **同一 POST 形状**；探测标题带 `[Linggo]` 前缀便于识别残留草稿。
 - 博客园 `checkAuth` **必然慢于**知乎/CSDN（多一次写门禁 POST）；墙钟应 ≈ `max(身份, 写门闸)`（身份∥写门闸；cookie XSRF∥`posts/edit`），**禁止**为提速拿掉写门禁或改回「看昵称即可用」。
 
@@ -137,6 +141,7 @@ apps/extension/
 - **禁止假绿**：只测 happy path、只测自造门禁、或断言「任意 4xx = 成功」、或 `hits >= 0`。
 - 修 bug 时：**先写（或先补）会失败的测例复现旧逻辑，再改代码让其变绿。**
 - 联调/e2e：claim + complete；失败 error 与扩展**当前**产品句一致。
+- **禁止 BestEffort 失败自动重入队**（application `queue.fail(..., { permanent: true })`）；测例锁 outbox `processed_at`；发布中心仅手动「重试」。勿再加 auto-retry 设置开关。
 
 #### F. 版本与验收
 
@@ -171,8 +176,9 @@ pnpm --filter @linggo/extension test
 | 新常量文案 | barrel 导出但 popup 硬编码副本；或常量从未被读 |
 | 删掉的钩子 / 文件 | `types.js` 幽灵属性；`REFERENCES` / Plan 旧路径 |
 | 新 VERSION | Plan/PRODUCT 勿把落地桥号写成「当前唯一」而不标注已递增 |
+| 能力 / 行为变更 | 过期 Plan 验收句、PRODUCT「已支持」表、REFERENCES 假「已对齐」 |
 
-宣称完成前：`rg` 旧符号引用为 0；`pnpm --filter @linggo/extension test`；bump `VERSION`。
+宣称完成前：`rg` 旧符号引用为 0；`pnpm --filter @linggo/extension test`；bump `VERSION`；**文档已同步当前能力面**。
 
 ## 改完收尾
 

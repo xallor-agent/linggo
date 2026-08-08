@@ -64,8 +64,8 @@ const SEND_PLATFORMS: Array<{ id: PublishPlatformId; name: string; hint: string 
   { id: "juejin", name: "掘金", hint: "BestEffort" },
   { id: "jianshu", name: "简书", hint: "BestEffort·草稿" },
   { id: "cnblogs", name: "博客园", hint: "BestEffort·草稿" },
-  { id: "xiaohongshu", name: "小红书", hint: "可检登录" },
-  { id: "toutiao", name: "头条", hint: "规划中" },
+  { id: "xiaohongshu", name: "小红书", hint: "仅登录检测" },
+  { id: "toutiao", name: "头条号", hint: "BestEffort·草稿/直发" },
 ];
 
 export { SEND_PLATFORMS };
@@ -678,6 +678,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             | "juejin"
             | "jianshu"
             | "cnblogs"
+            | "toutiao"
             | "wechat_oa"
             | "stub" =>
             p === "zhihu" ||
@@ -685,6 +686,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             p === "juejin" ||
             p === "jianshu" ||
             p === "cnblogs" ||
+            p === "toutiao" ||
             p === "wechat_oa" ||
             p === "stub",
         );
@@ -697,6 +699,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
                 | "juejin"
                 | "jianshu"
                 | "cnblogs"
+                | "toutiao"
                 | "wechat_oa"
                 | "stub",
             ),
@@ -751,7 +754,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             p === "csdn" ||
             p === "juejin" ||
             p === "jianshu" ||
-            p === "cnblogs",
+            p === "cnblogs" ||
+            p === "toutiao",
         );
         if (needsExtension) {
           if (enqueuedCount === 0) {
