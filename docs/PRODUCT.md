@@ -1,5 +1,7 @@
 # Product boundaries
 
+本文记录 v1.0.0 当前能力。后续 CLI + Skill + 扩展、预览和可选付费 AI 审核的目标设计见 [产品书](PRODUCT_BOOK.md)，其中新命令和协议尚未实现。
+
 Linggo = 浏览器插件 + 本地 Agent 编辑。内容通过 HTTP/CLI 进入 Application，扩展完成 BestEffort 投递，Worker 处理 Official。独立网页编辑平台已删除。
 
 交付物：扩展、本机 API、CLI、内容/版本/审核/队列/回执核心。MCP、配额调度和完整统计仍在路线图。

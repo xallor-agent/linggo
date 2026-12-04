@@ -39,6 +39,6 @@ API：`http://127.0.0.1:3000`。在浏览器扩展管理页启用开发者模式
 
 本机 API 尚无鉴权，默认仅监听回环地址。配置通过进程环境变量传入（`.env.example` 是变量清单，启动脚本不会自动加载 `.env`）。
 
-[产品方向](docs/VISION.md) · [产品边界](docs/PRODUCT.md) · [Agent 接口](docs/AGENT_SURFACE.md) · [路线图](docs/ROADMAP.md) · [变更记录](CHANGELOG.md)
+[产品书：CLI + Skill + 扩展（目标设计）](docs/PRODUCT_BOOK.md) · [产品方向](docs/VISION.md) · [当前产品边界](docs/PRODUCT.md) · [当前 Agent 接口](docs/AGENT_SURFACE.md) · [路线图](docs/ROADMAP.md) · [变更记录](CHANGELOG.md)
 
 MIT，见 [LICENSE](LICENSE)。

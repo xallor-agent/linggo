@@ -1,5 +1,7 @@
 # Agent 操作面（HTTP + CLI）
 
+本文描述 v1.0.0 现有接口；后续 Agent ↔ CLI 与 CLI ↔ 扩展的目标合同见 [产品书](PRODUCT_BOOK.md)。不要在当前版本执行产品书中的拟议命令。
+
 > **给 Agent / OpenClaw / 后续自动化读的契约文档。**  
 > 业务以 Application 为准；HTTP 为首选；CLI 为同机脚本入口。  
 > 原则见 [DEV_SPEC.md](./DEV_SPEC.md)；部署拓扑见 [OPENCLAW.md](./OPENCLAW.md)。
