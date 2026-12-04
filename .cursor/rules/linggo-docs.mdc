@@ -1,12 +1,8 @@
 ---
-description: 改产品文档时对齐商用定位
+description: 产品文档与本地 Agent 主线对齐
 globs: docs/**/*.md,README.md
 alwaysApply: false
 ---
 
-# 文档定位
-
-- Linggo 是可商用平台：在线编辑、AI 改稿、审核、节流队列、多平台投递、统计。
-- Obsidian / Cursor / OpenClaw 是**可选集成**，不是「必须先装才能写作」的前提。
-- 勿把文档写回「Obsidian 管写、Linggo 只审发」的旧三角外包模型。
-- stub / simulated ≠ 平台草稿；真发以 `drafted` 为准。
+Linggo 是插件 + 本地 Agent 编辑工具，独立网页编辑平台已移除。
+HTTP/CLI 是现有操作面，MCP 尚未实现。simulated 不等于平台草稿。

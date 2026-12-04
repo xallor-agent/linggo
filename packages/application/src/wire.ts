@@ -9,7 +9,7 @@ import { now } from "./util.js";
 export function wireDefaultIntegrations(app: ApplicationService): void {
   app.domainEvents.on("NoteIngested", async (e) => {
     try {
-      const base = process.env.LINGGO_WEB_URL ?? "http://localhost:5173";
+      const base = process.env.LINGGO_API_URL ?? "http://127.0.0.1:3000";
       const sourceDocId = String(e.payload.sourceDocId);
       const noteVersionId = String(e.payload.noteVersionId);
       const title = String(e.payload.title ?? "");
@@ -17,7 +17,7 @@ export function wireDefaultIntegrations(app: ApplicationService): void {
         sourceDocId,
         noteVersionId,
         title,
-        reviewUrl: `${base}/review/${sourceDocId}`,
+        reviewUrl: `${base}/api/docs/${sourceDocId}`,
       });
       await app.integrationEvents.emit({
         type: "ReviewNotifySent",

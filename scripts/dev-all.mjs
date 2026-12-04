@@ -1,5 +1,5 @@
 /**
- * One-shot local stack: api + worker + web.
+ * One-shot local stack: api + worker; local Agents edit through HTTP/CLI.
  * BestEffort = browser extension (apps/extension).
  * Ctrl+C stops all children.
  */
@@ -30,7 +30,7 @@ function run(label, script, extraEnv = {}) {
   });
   child.on("exit", (code, signal) => {
     console.log(`[dev] ${label} exited code=${code} signal=${signal}`);
-    // API death leaves Vite UI "looking fine" while extension Failed to fetch — restart.
+    // Keep the local API available to the extension and Agents.
     if (!shuttingDown && label === "api") {
       console.warn("[dev] api died — restarting in 1s (keep :3000 up for extension)");
       setTimeout(() => run("api", "dev:api"), 1000);
@@ -41,15 +41,11 @@ function run(label, script, extraEnv = {}) {
 
 run("api", "dev:api");
 run("worker", "dev:worker");
-// Proxy Web → API :3000 so extension heartbeat / jobs share one process (not Vite embedded).
-run("web", "dev:web", {
-  VITE_PROXY_API: process.env.VITE_PROXY_API ?? "http://127.0.0.1:3000",
-});
 
 console.log(`
 linggo daily stack
   API     http://localhost:3000/health
-  Web     http://localhost:5173
+  Agent   HTTP / CLI (docs/AGENT_SURFACE.md)
   Worker  Official only
   BestEffort  load apps/extension (Chrome developer mode)
 

@@ -36,7 +36,7 @@ apps/extension/
 5. **验证**：扩展页重新加载 → 侧边栏刷新 → 该行显示「可用 / 需登录」，不再是「未检测」。
 6. **诚实**：未实现 `deliver` 时不要把平台写进产品「已支持发布」文案；`capabilities` 只写已有能力。
 7. **写接口 CSRF**：Origin/Referer 用 `shared/transport.js` 的 declarativeNetRequest（`initiatorDomains=扩展 id`）；仅在 `fetch` options 里写 Origin **不够**。
-8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；「仅草稿」看 **capability 无 publish** 或 **runtime `publishCredentialStatus===none`**（勿只靠 `!caps.includes("publish")`——博客园有 publish 能力但未配 PAT）。Linggo 发布中心只消费 `complete` 回报，不得另造登录/开通判定。
+8. **侧栏状态 = 扩展 SoT**：`checkAuth` 决定「可用 / 需登录 / 未开通…」；「仅草稿」看 **capability 无 publish** 或 **runtime `publishCredentialStatus===none`**（勿只靠 `!caps.includes("publish")`——博客园有 publish 能力但未配 PAT）。Linggo 任务查询接口只消费 `complete` 回报，不得另造登录/开通判定。
 9. **测约**：遵守 [`docs/plans/platform-testing.md`](../../docs/plans/platform-testing.md)；运行时合同见 [`docs/plans/platform-adapter-runtime.md`](../../docs/plans/platform-adapter-runtime.md)。
 10. **投递幂等键**：claim 发 `clientDeliveryKey = jobId:attempts:outboxId`（含 outbox，避免同 attempts 重新推送撞 SW 内存 guard）；重新推送勿把 attempts 清零。
 11. **deliver ≠ checkAuth**：投递用 `checkSession()` + `assertDeliverSession`（cookie / 单次轻探测）；侧栏 nick / 写门闸 / 双 DNR 只放 `checkAuth`。`fetch*WithCreds` 投递路径可带 `timeoutMs`。
@@ -48,7 +48,7 @@ apps/extension/
 - **所有** `api.juejin.cn` 调用经 `juejinApiUrl`（必带 `aid=2608`）；裸 `/user/get` → `err_no=2 参数错误`，禁止当成「需登录」
 - `mediaProviderId: "juejin-imagex"`；软失败保留原链 → `warnings`
 - `capabilities`: draft + publish；`features.taxonomy: true`
-- 分类列表：`listJuejinCategories` → `tag_api/v1/query_category_briefs`（扩展钩子；Web 映射用粘贴 ID）
+- 分类列表：`listJuejinCategories` → `tag_api/v1/query_category_briefs`（扩展钩子；映射由 API 配置 ID）
 - 产品句在 `juejin/constants.js`；claim/complete e2e：`packages/application/src/juejin-extension-e2e.test.ts`
 - 无映射：`category_id:"0"` / 空专栏；禁止假绿「已归栏」
 - 人工清单仍 open：侧栏昵称、草稿/直发、图床、分类粘贴（见 `docs/plans/juejin-besteffort-parity.md` §8）
@@ -79,7 +79,7 @@ apps/extension/
 
 **事实链：**
 
-1. 侧栏用读侧 HTML/昵称标「可用」，投递却在写接口失败 → 用户看见扩展绿灯、发布中心红字。
+1. 侧栏用读侧 HTML/昵称标「可用」，投递却在写接口失败 → 用户看见扩展绿灯、任务查询接口红字。
 2. 代理一度**发明** `i.cnblogs.com/api/user` 预检（社区 Wechatsync 控制流没有），造成假失败；后又用 `posts/edit` SPA 壳或**空标题**探测，接口只回「标题不能为空」却被当成「已开通」→ 假「可用」。
 3. 真实业务体是 `{"errors":["您没有开启博客！"],"type":2}`，却被包装成「HTTP 403 / DNR Origin/XSRF」技术话术。
 4. 单测 mock 了理想路径 / 自造门禁，**没有锁住 live fixture 与侧栏 UI 映射**，绿测例掩护了线上回归。账号未开通本是业务事实，检测与文案应在扩展侧诚实呈现，而不是在平台层猜 CSRF。
@@ -89,8 +89,8 @@ apps/extension/
 #### A. 职责：扩展检测，平台只消费
 
 - **浏览器侧能力状态**（登录、未开通博客、去登录/去开通）由扩展 `checkAuth` + 侧栏渲染负责。
-- Linggo Web/API **不得**平行实现一套「是否登录/是否开通」；失败文案以扩展 `complete({ ok:false, error })` 为准（透传或轻度产品包装），禁止再猜 DNR/XSRF/会话过期盖住 `errors[]`。
-- 用户可见的短提示与行动按钮放在扩展平台行右侧（红框区），不要指望用户先读发布中心技术堆栈。
+- Linggo API **不得**平行实现一套「是否登录/是否开通」；失败文案以扩展 `complete({ ok:false, error })` 为准（透传或轻度产品包装），禁止再猜 DNR/XSRF/会话过期盖住 `errors[]`。
+- 用户可见的短提示与行动按钮放在扩展平台行右侧（红框区），不要指望用户先读任务查询接口技术堆栈。
 
 #### B. 「可用」的含义（draft 平台）— 三问勿压成一个 ok
 
@@ -123,7 +123,7 @@ apps/extension/
 #### D. 错误文案
 
 - 优先解析写接口 JSON `errors[]` / `message`，产品向短句 + 行动（例：未开通 → 前往申请开通）。
-- **禁止**把已识别的业务错误包装成 HTTP/DNR/XSRF/堆栈；技术细节可打 `console`，不要进发布中心主文案。
+- **禁止**把已识别的业务错误包装成 HTTP/DNR/XSRF/堆栈；技术细节可打 `console`，不要进任务查询接口主文案。
 - e2e / fixture 必须使用**当前**产品句（如 `CNBLOGS_MSG_BLOG_NOT_OPENED`），禁止锁已退役的 DNR/XSRF 技术文案。
 
 #### E. 测试：每个特性 / 每次修 bug 都要有保护
@@ -135,18 +135,18 @@ apps/extension/
 | 侧栏状态文案 | `AuthResult → authResultToUiState`（未开通→去开通；需重载→打开扩展页；**无**待确认/打开后台；未开通 fixture 不得「可用」） |
 | 写门闸探测 | **live** 失败体；空标题 ⇒ interpret=`unknown`（≠opened）；未知 4xx ⇒ 侧栏乐观 ready + PAT，非待确认 |
 | deliver 契约 | mock 成功 + 业务 403 产品句；`apiUserHits === 0`；源码锁无「写会话未就绪」 |
-| 连接发现 | `linggo-api`：`:5173` HTTP 500 不得当连接成功 |
+| 连接发现 | `linggo-api`：`:3000` HTTP 500 不得当连接成功 |
 | 注册表/SW | `registry.test.js` 真 import；`need_setup` 在允许 kind 内 |
 
 - **禁止假绿**：只测 happy path、只测自造门禁、或断言「任意 4xx = 成功」、或 `hits >= 0`。
 - 修 bug 时：**先写（或先补）会失败的测例复现旧逻辑，再改代码让其变绿。**
 - 联调/e2e：claim + complete；失败 error 与扩展**当前**产品句一致。
-- **禁止 BestEffort 失败自动重入队**（application `queue.fail(..., { permanent: true })`）；测例锁 outbox `processed_at`；发布中心仅手动「重试」。勿再加 auto-retry 设置开关。
+- **禁止 BestEffort 失败自动重入队**（application `queue.fail(..., { permanent: true })`）；测例锁 outbox `processed_at`；任务查询接口仅手动「重试」。勿再加 auto-retry 设置开关。
 
 #### F. 版本与验收
 
 - bump `manifest.json` + `background.js` 的 `VERSION`；用户未重载 = 旧 SW。
-- 宣称修好前自检：发布中心「桥已连接 vX」= 本轮 VERSION，且侧栏状态与已知业务事实一致（未开通不能仍「可用」）。
+- 宣称修好前自检：任务查询接口「桥已连接 vX」= 本轮 VERSION，且侧栏状态与已知业务事实一致（未开通不能仍「可用」）。
 
 ### 自检（动手前）
 
@@ -182,4 +182,4 @@ pnpm --filter @linggo/extension test
 
 ## 改完收尾
 
-扩展无打包热更新：提醒用户在 `chrome://extensions` **重新加载**，并确认发布中心桥版本已是本轮号。若同轮改了 API/formatter，仍按仓库根 `AGENTS.md` rebuild + 重启 Vite。
+扩展无打包热更新：提醒用户在 `chrome://extensions` **重新加载**，并确认任务查询接口桥版本已是本轮号。若同轮改了 API/formatter，仍按仓库根 `AGENTS.md` rebuild + 重启 API/Worker。

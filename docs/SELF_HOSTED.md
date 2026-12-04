@@ -1,24 +1,12 @@
-# Self-hosted checklist (M2.5)
+# 本机部署
 
-## Goal
+1. 安装 Node.js 22.13+ 和 pnpm 9.15.0。
+2. 克隆仓库，执行 `pnpm install --frozen-lockfile` 和 `pnpm build`。
+3. 在进程环境中设置需要的变量（见 `.env.example`，不会自动加载）。
+4. `pnpm dev` 启动 API 与 Official Worker；加载浏览器扩展。
+5. 按 [DAILY_USE](DAILY_USE.md) 用本地 Agent 编辑和投递。
 
-A stranger can run the Official (WeChat dry-run / stub) path in ~30 minutes.
+可选 Docker：`docker compose -f deploy/docker-compose.yml up --build`，API 端口仅发布到宿主回环地址；扩展仍在宿主浏览器运行。本轮未验证 Docker 镜像构建。
 
-## Steps
-
-1. Install Node 22+ and enable pnpm (`npm i -g pnpm@9.15.0`).
-2. `git clone <this-repo> && cd Linggo`
-3. `cp .env.example .env`
-4. `pnpm install`
-5. `pnpm e2e:stub` — must print `ok: true` and at least one platform post.
-6. Optional UI: `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`
-7. Optional Docker: `cd deploy && docker compose up --build`
-
-## Backup
-
-- Copy `data/linggo.db` (+ `-wal`/`-shm` if present) and `outbox/`.
-- Secrets live in `.env` — back up separately, never commit.
-
-## Support matrix
-
-See [PRODUCT.md](PRODUCT.md). Cloud cookie proxy publishing is out of scope.
+停服务后备份数据库、素材目录和 outbox；存在 WAL 时一并保留或使用 SQLite backup。凭证单独保管。
+API 尚无鉴权，不要直接暴露公网。平台支持边界见 [PRODUCT](PRODUCT.md)。

@@ -4,13 +4,13 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     environment:
       APP: api
       LINGGO_DB_PATH: /data/linggo.db
       LINGGO_OUTBOX: /data/outbox
       LINGGO_WECHAT_DRY_RUN: "1"
-      LINGGO_WEB_URL: http://localhost:5173
+      LINGGO_API_HOST: 0.0.0.0
     volumes:
       - linggo-data:/data
 

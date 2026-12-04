@@ -4,8 +4,6 @@
  */
 
 export const DEFAULT_API_CANDIDATES = Object.freeze([
-  "http://127.0.0.1:5173",
-  "http://localhost:5173",
   "http://127.0.0.1:3000",
   "http://localhost:3000",
 ]);
@@ -27,12 +25,7 @@ export async function probeLinggoStatus(base, fetchImpl = globalThis.fetch) {
     throw new Error(`${normalized} 无响应（${why}）`);
   }
   if (!res.ok) {
-    // Vite :5173 often stays up while proxied API :3000 is dead → HTTP 500.
-    const hint =
-      res.status >= 500 && /:(5173)\b/.test(normalized)
-        ? "（Web 在线但 API 代理失败，请确认 pnpm dev 里 api:3000 仍在跑）"
-        : "";
-    throw new Error(`${normalized} HTTP ${res.status}${hint}`);
+    throw new Error(`${normalized} HTTP ${res.status}`);
   }
   return res.json().catch(() => ({}));
 }
@@ -70,6 +63,6 @@ export async function discoverLinggoApiBase(opts = {}) {
   }
 
   throw new Error(
-    `无法连接 Linggo（已试 ${list.join("、")}）。${errors.join("；")}。请先确保 pnpm dev 的 API(:3000) 与 Web(:5173) 都在跑，再点刷新。`,
+    `无法连接 Linggo（已试 ${list.join("、")}）。${errors.join("；")}。请先确保 pnpm dev 的 API(:3000) 在运行，再点刷新。`,
   );
 }

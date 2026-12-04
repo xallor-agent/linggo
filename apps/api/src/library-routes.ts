@@ -24,7 +24,7 @@ function jsonContent(item: LibraryContent) {
   };
 }
 
-/** Content-library HTTP surface shared by Web / Agent / OpenClaw. */
+/** Content-library HTTP surface shared by local Agents / CLI. */
 export function createLibraryRoutes(appSvc: ApplicationService): Hono {
   const app = new Hono();
 
@@ -255,7 +255,7 @@ export function createLibraryRoutes(appSvc: ApplicationService): Hono {
         platforms,
         title: body.title,
         bodyMarkdown: body.bodyMarkdown,
-        actor: "web",
+        actor: "api",
       });
       return c.json(result);
     } catch (err) {

@@ -1,47 +1,8 @@
 ---
-description: Linggo 核心开发约定（前端栈、站内交互、去冗余、模块职责）
+description: Linggo 插件和本地 Agent 开发约定
 alwaysApply: true
 ---
 
-# Linggo 核心约定
-
-完整条文见仓库根目录 [`AGENTS.md`](../../AGENTS.md)。协作时必须遵守下列要点。
-
-## 前端栈
-
-- `apps/web` UI 只用 **React** + **Radix/shadcn**（`src/components/ui/*`）+ Tailwind。
-- 禁止再新增：大段 `innerHTML` 拼页面、原生 `<select>` 做产品级菜单、平行整站 `styles.css`（局部 Vditor 覆盖除外）。
-- 业务 API / 领域逻辑放 `modules/`（或包内），不要塞进组件变成第二套 app。
-
-## 站内交互
-
-- 禁止对站内 CRUD 使用 `window.confirm` / `alert` / `prompt`；用站内 Dialog / toast。
-- 用户已明确选择目标时不要二次确认；不可逆删除用站内确认组件。
-
-## 去冗余
-
-- 去冗余 = 净删除或原地改薄，禁止叠壳（新 wrapper / 大段 override 盖旧样式）。
-- 改样式优先改已有选择器；无用规则删除。
-
-## 改完收口（禁死代码）
-
-- 新路径落地时**同 PR 删旧路径**；禁止弱 fallback / 双字段 / 死选项 / 过期注释与 Plan 钉死旧 VERSION。
-- 一条产品信号只留一处（claim/UI）；必填契约 fail-closed。细则见根目录 `AGENTS.md`「改完收口」。
-
-## 模块职责
-
-- **内容库**：列表、组织、阶段、发送到平台草稿。
-- **工作台**：编辑附属（改写、保存、预览、AI）；不要把「发送到平台」挂成主 CTA。
-- **发布中心**：任务队列（登录态以扩展侧边栏为准）。
-
-## 运行时
-
-- 嵌入式 API 加载 `@linggo/application` 一次；改 application 后须**重启 Vite**。
-- AI / 手动编辑写正文须走 Application，禁止只改前端本地态。
-- **BestEffort 失败禁止自动重入队**（`permanent: true`）；只允许发布中心手动「重试」。勿加 auto-retry 设置。
-
-## 文档
-
-- 产品定位：[`docs/VISION.md`](../../docs/VISION.md)、[`docs/PRODUCT.md`](../../docs/PRODUCT.md)
-- Agent 契约：[`docs/AGENT_SURFACE.md`](../../docs/AGENT_SURFACE.md)
-- **平台特性 / capabilities / 失败策略一变 → 同轮更新** PRODUCT、相关 `docs/plans/*`、必要时 REFERENCES / 扩展 AGENTS（细则见根 `AGENTS.md`「平台特性变更：同轮更新文档」）。
+主线：插件 + 本地 Agent 编辑。遵守根 AGENTS.md 和 apps/extension/AGENTS.md。
+HTTP/CLI 共享 Application/SQLite，扩展掌管登录态。不要恢复独立网页编辑平台。
+去冗余优先删除旧路径；BestEffort 失败不自动重试；改能力同步文档并测试。

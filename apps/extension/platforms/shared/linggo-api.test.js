@@ -1,5 +1,5 @@
 /**
- * Protects extension↔Linggo discovery: Web :5173 up ≠ API healthy.
+ * Protects extension↔Linggo discovery: direct API connections must be healthy.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -13,11 +13,11 @@ describe("probeLinggoStatus", () => {
     assert.equal(data.connected, false);
   });
 
-  it("fails clearly when Vite proxies a dead API (HTTP 500)", async () => {
+  it("rejects an unhealthy API (HTTP 500)", async () => {
     const fetchImpl = async () => new Response("bad gateway", { status: 500 });
     await assert.rejects(
-      () => probeLinggoStatus("http://127.0.0.1:5173", fetchImpl),
-      /HTTP 500.*API/,
+      () => probeLinggoStatus("http://127.0.0.1:3001", fetchImpl),
+      /HTTP 500/,
     );
   });
 
@@ -33,7 +33,13 @@ describe("probeLinggoStatus", () => {
 });
 
 describe("discoverLinggoApiBase", () => {
-  it("falls back from dead :3000 to healthy :5173", async () => {
+  it("defaults to the local API even when a retired Web server responds", async () => {
+    const base = await discoverLinggoApiBase({
+      fetchImpl: async () => Response.json({ connected: false }),
+    });
+    assert.equal(base, "http://127.0.0.1:3000");
+  });
+  it("falls back from dead :3000 to healthy :3001", async () => {
     const fetchImpl = async (url) => {
       if (String(url).includes(":3000")) {
         throw new TypeError("Failed to fetch");
@@ -42,20 +48,20 @@ describe("discoverLinggoApiBase", () => {
     };
     const base = await discoverLinggoApiBase({
       saved: "http://127.0.0.1:3000",
-      candidates: ["http://127.0.0.1:5173", "http://127.0.0.1:3000"],
+      candidates: ["http://127.0.0.1:3001", "http://127.0.0.1:3000"],
       forceDiscover: true,
       fetchImpl,
     });
-    assert.equal(base, "http://127.0.0.1:5173");
+    assert.equal(base, "http://127.0.0.1:3001");
   });
 
-  it("does not treat HTTP 500 on :5173 as connected (regression)", async () => {
-    const fetchImpl = async () => new Response("proxy error", { status: 500 });
+  it("does not treat HTTP 500 on :3001 as connected (regression)", async () => {
+    const fetchImpl = async () => new Response("server error", { status: 500 });
     await assert.rejects(
       () =>
         discoverLinggoApiBase({
           saved: "http://127.0.0.1:3000",
-          candidates: ["http://127.0.0.1:5173", "http://127.0.0.1:3000"],
+          candidates: ["http://127.0.0.1:3001", "http://127.0.0.1:3000"],
           forceDiscover: true,
           fetchImpl,
         }),

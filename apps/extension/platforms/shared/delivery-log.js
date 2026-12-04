@@ -113,7 +113,7 @@ export async function flushDeliveryLogEntries(entries, opts = {}) {
       const bag = await chrome.storage.local.get(["apiBase"]);
       base = bag.apiBase;
     }
-    base = String(base || "http://127.0.0.1:5173").replace(/\/$/, "");
+    base = String(base || "http://127.0.0.1:3000").replace(/\/$/, "");
     const res = await fetch(`${base}/api/extension/delivery-log`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

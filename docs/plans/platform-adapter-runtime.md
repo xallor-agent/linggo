@@ -1,3 +1,5 @@
+> 历史设计记录：v1.0.0 已移除网页编辑平台。本文中的 Web/UI 操作步骤已被本地 Agent HTTP/CLI 工作流取代；当前产品入口见 [AGENT_SURFACE](../AGENT_SURFACE.md)。平台协议研究记录保留。
+
 # Plan：BestEffort 平台运行时与适配器合同优化
 
 状态：**进行中**（§9 Act on 已落地；S5b/T1 竖切；掘金 J1–J3 Media Ready → **0.7.22**）  

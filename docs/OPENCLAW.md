@@ -1,23 +1,10 @@
-# OpenClaw / Cursor 与 Linggo
+# 本地 Agent 与 Linggo
 
-OpenClaw 与 **Cursor** 都是可选的 **Agent 运行时**，不是 SSOT，也**不替代**站内 AI 改稿与在线编辑。  
-主产品形态见 [VISION.md](./VISION.md)；可选生态见 [ECOSYSTEM.md](./ECOSYSTEM.md)。
-
-## 拓扑
+Codex、Cursor、OpenClaw 等本地 Agent 负责创作，通过 HTTP API 或同机 CLI 操作 Linggo，接口见 [AGENT_SURFACE](AGENT_SURFACE.md)。
 
 ```text
-Linggo Web（编辑 + 站内 AI）──► Application ──► SQLite
-本机 Cursor ──HTTP / 未来 MCP──► Linggo API
-本机/云端 OpenClaw ──HTTP──► Linggo API
-反向: Linggo ──webhook──► 通知通道（agent-bridge）
+本地 Agent → HTTP :3000 / CLI → Application → SQLite
+浏览器扩展 → API claim/complete → 平台草稿或公开发布
 ```
 
-## Agent 应调用的入口（摘要）
-
-完整契约：[AGENT_SURFACE.md](./AGENT_SURFACE.md)。
-
-Web 与 Agent **共用同一 API**；禁止把 OpenClaw / Cursor 工作区或 localStorage 当作笔记或作业事实来源。
-
-## 原则
-
-见 [DEV_SPEC.md](./DEV_SPEC.md) 第 0 条、[adr/0001-core-is-ssot.md](./adr/0001-core-is-ssot.md)。
+本机 API 默认仅监听回环地址，尚未提供鉴权；云端远程访问不是本版本交付路径。Agent 聊天历史不是内容和发布账本。可选 webhook 只是通知，不参与业务决策。

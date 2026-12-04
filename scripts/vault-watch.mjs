@@ -15,7 +15,7 @@ if (!args[0] || args[0].startsWith("-")) {
 
 const vaultPath = path.resolve(args[0]);
 let intervalSec = 15;
-let api = process.env.VITE_API_URL ?? "http://localhost:3000";
+let api = process.env.LINGGO_API_URL ?? "http://localhost:3000";
 for (let i = 1; i < args.length; i++) {
   if (args[i] === "--interval") intervalSec = Number(args[++i] ?? 15);
   if (args[i] === "--api") api = args[++i] ?? api;

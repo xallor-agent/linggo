@@ -98,7 +98,7 @@ Response `200`：
 }
 ```
 
-CLI `--dir` 为 **one-shot** 扫盘（非 watch）。Web 目录绑定仅为浏览器会话内周期扫描。
+CLI `--dir` 为 **one-shot** 扫盘（非 watch）。重复导入跳过已有路径，后续编辑使用 PATCH。
 
 ### 最小调用序列（Agent）
 
@@ -161,3 +161,19 @@ pnpm cli library
 - `pnpm cli ingest-file` / `review` / `worker-tick`
 
 内容库与审核链共用 DB 中的 `source_docs` / `note_versions`；带 `project_id` 的文档出现在 library API 中。
+
+## 5. 发布与设置（本地 Agent）
+
+| Method | Path | Body / 用途 |
+|---|---|---|
+| GET / PUT | `/api/settings` | `{ "bestEffortDelivery": "draft" }` 或 `publish`；当前默认 publish |
+| POST | `/api/preview` | `{ platform, title, bodyMarkdown }`，只预览 |
+| POST | `/api/contents/:id/publish` | `{ platforms: ["zhihu"] }`；保存、批准、入队，须用户发布指令 |
+| GET | `/api/docs/:id` | 正文版本与素材 |
+| POST | `/api/docs/:id/save` | `{ title, bodyMarkdown }` 保存新版本 |
+| POST | `/api/docs/:id/review` | `{ noteVersionId, decision: "approve", platforms: ["zhihu"] }` |
+| GET | `/api/jobs` 或 `/api/jobs/:id` | 任务列表、错误与回执 |
+| POST | `/api/jobs/:id/retry` | 用户明确要求重试后执行 |
+| GET / PUT / DELETE | `/api/projects/:id/platform-targets` | 项目到平台容器映射，参数见 `apps/api/src/library-routes.ts` |
+
+HTTP 是正文读写的完整接口；CLI 没有通用 save 命令。发布模式不会因升级自动改变。BestEffort 失败不自动重发。

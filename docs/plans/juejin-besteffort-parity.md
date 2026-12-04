@@ -1,3 +1,5 @@
+> 历史设计记录：v1.0.0 已移除网页编辑平台。本文中的 Web/UI 操作步骤已被本地 Agent HTTP/CLI 工作流取代；当前产品入口见 [AGENT_SURFACE](../AGENT_SURFACE.md)。平台协议研究记录保留。
+
 # Plan：掘金 BestEffort 对齐 CSDN / 博客园 / 知乎结构
 
 状态：**代码侧已落地（J1–J5；登录探测修复 ≥0.7.31）** · 人工浏览器清单仍待本地勾选  

@@ -311,7 +311,7 @@ async function refresh(opts = {}) {
   }
 
   const status = await chrome.runtime.sendMessage({ type: "get-status" });
-  const apiBase = status.apiBase || "http://127.0.0.1:5173";
+  const apiBase = status.apiBase || "http://127.0.0.1:3000";
   input.value = apiBase;
   errEl.textContent = status.lastError || "";
 

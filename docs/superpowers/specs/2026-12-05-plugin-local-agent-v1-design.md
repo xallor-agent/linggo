@@ -22,7 +22,7 @@
 1. 删除 `apps/web` 目录及其工作区包。
 2. 根 `package.json` 删除 `dev:web`，`dev` 脚本改为启动 API、Worker 和本地 Agent/扩展所需服务；保留单独的 `dev:api`、`dev:worker`。
 3. API 继续作为唯一应用入口，保留内容库、版本保存、审核、队列、任务和扩展 claim/complete 路由；删除仅服务网页编辑器的 CORS/嵌入式 Web 依赖或配置。
-4. CLI 作为本地 Agent 的脚本接口，文档化以下稳定动作：导入 Markdown、创建内容、列出内容、保存版本、审核入队、查看任务、执行 worker tick。
+4. CLI 作为本地 Agent 的脚本接口，支持导入 Markdown、创建/列出内容、审核入队、查看任务、worker tick；正文读取和保存版本复用现有 HTTP 接口，本轮不新增 CLI save 命令。
 5. 扩展继续持有浏览器会话并通过 API claim/complete；扩展 README 改为产品主路径说明。
 6. README、VISION、PRODUCT、ECOSYSTEM、DAILY_USE、ROADMAP 和 Agent surface 文档同步到“插件 + 本地 Agent 编辑”定位，删去在线编辑平台为主路径的表述。
 7. 根版本文件与扩展 manifest 版本统一为 `1.0.0`；新增 `CHANGELOG.md` 的 `v1.0.0` 条目。

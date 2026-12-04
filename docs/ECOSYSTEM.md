@@ -1,28 +1,12 @@
-# 可选集成：Obsidian · Cursor · OpenClaw
+# 本地 Agent 与编辑器
 
-> 产品主定位见 [VISION.md](./VISION.md)：**Linggo 承担在线编辑、AI 改稿与审发运营**。  
-> 本文只描述**可选**外部工具，不构成「必须先装这些才能用产品」。
+| 组件 | 职责 |
+|------|------|
+| Linggo 扩展 | 登录状态、平台适配、任务投递 |
+| 本地 API / CLI | 内容持久化、审核、队列、回执 |
+| Codex / Cursor / OpenClaw | 用户选用的本地 Agent：写作、编辑、调用 HTTP/CLI |
+| Obsidian / Markdown 编辑器 | 可选文件创作入口 |
 
-## 1. 关系
+Agent 编辑完成后，通过 `PATCH /api/contents/:id` 保存正文。文件首次导入可用 CLI，重复导入不会覆盖库内正文；不要把聊天记录当已保存内容。
 
-| 系统 | 相对 Linggo | 典型用途 |
-|------|-------------|----------|
-| **Linggo** | 产品本体 | 库、在线编辑、AI、审核、队列、统计、投递 |
-| **Obsidian** | 可选写作源 | vault → 单向 import / `vault:watch` |
-| **Cursor** | 可选 Agent 宿主 | 经 HTTP/MCP 调 [AGENT_SURFACE.md](./AGENT_SURFACE.md)；也可打开 vault 改本地 md 再吸入 |
-| **OpenClaw** | 可选 Agent 运行时 | 与 Cursor 同一 API，见 [OPENCLAW.md](./OPENCLAW.md) |
-
-## 2. Obsidian
-
-- 集成面：文件系统 + 吸入 API，不是双向 SSOT。  
-- 社区 MCP/Skills（如 Local REST API、kepano/obsidian-skills）服务「在 Obsidian 里给 Agent 改笔记」；**不替代** Linggo 工作台 AI。  
-- 商用用户可以不装 Obsidian，只在 Web 创作。
-
-## 3. Cursor / Agent
-
-- 应调用 Linggo API/CLI/MCP 操作库与发布，不把 Composer 历史当内容账本。  
-- 目标增量：Linggo MCP（内容/阶段/入队/统计）；与「站内 AI 改稿」并行，一条给人点、一条给 Agent 调。
-
-## 4. 和 Obsidian「发布类插件」
-
-Wechat Converter、知乎插件等解决「从 Obsidian 一键投草稿」。Linggo 差异化是**站内创作闭环 + 审核 + 节流 + 统计 + 多租户/商用路径**；插件可参考，不 vendor GPL 源码。
+当前没有 Linggo MCP 服务。使用现有 [HTTP + CLI](AGENT_SURFACE.md)，无需为某个模型或编辑器重建发布逻辑。

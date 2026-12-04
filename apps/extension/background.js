@@ -25,9 +25,9 @@ import {
   probeLinggoStatus,
 } from "./platforms/shared/linggo-api.js";
 
-const DEFAULT_API = "http://127.0.0.1:5173";
+const DEFAULT_API = "http://127.0.0.1:3000";
 const ALARM = "linggo-tick";
-const VERSION = "0.7.43";
+const VERSION = "1.0.0";
 
 /** Open UI in the browser side panel when the toolbar icon is clicked. */
 if (chrome.sidePanel?.setPanelBehavior) {

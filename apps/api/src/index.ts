@@ -12,7 +12,7 @@ import {
   wireDefaultIntegrations,
 } from "@linggo/application";
 import { getPublisherCapabilities, listPlatformCatalog } from "@linggo/publisher";
-import { assertInsideRoots, ingestRoots } from "./ingest-roots.js";
+import { assertInsideRoots } from "./ingest-roots.js";
 import { createLibraryRoutes } from "./library-routes.js";
 
 const db = openDb();
@@ -24,17 +24,14 @@ const deliveryLogOpts = {
 };
 
 const app = new Hono();
-const webOrigin = process.env.LINGGO_WEB_URL ?? "http://localhost:5173";
 app.use(
   "*",
   cors({
     origin: (origin) => {
-      if (!origin) return webOrigin;
-      if (origin === webOrigin) return origin;
       if (origin.startsWith("chrome-extension://") || origin.startsWith("moz-extension://")) {
         return origin;
       }
-      return webOrigin;
+      return undefined;
     },
   }),
 );

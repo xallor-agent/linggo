@@ -10,7 +10,6 @@
     "dev": "node scripts/dev-all.mjs",
     "dev:api": "pnpm --filter @linggo/api dev",
     "dev:worker": "pnpm --filter @linggo/worker dev",
-    "dev:web": "pnpm --filter @linggo/web dev",
     "vault:watch": "node scripts/vault-watch.mjs",
     "db:migrate": "pnpm --filter @linggo/db migrate",
     "cli": "pnpm --filter @linggo/cli exec tsx src/index.ts",
@@ -20,5 +19,6 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.2"
-  }
+  },
+  "version": "1.0.0"
 }
