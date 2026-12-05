@@ -1,4 +1,5 @@
-export const VERSION = '1.1.0';
+import { ENDPOINT } from './identity.js';
+export const VERSION = '1.2.0';
 export function validEndpoint(value) {
   const url = new URL(value);
   if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
@@ -23,21 +24,21 @@ export class Bridge {
     for (const item of this.pending.values()) { clearTimeout(item.timer); item.reject(Error(message)); }
     this.pending.clear();
   }
-  async connect(code, force = false) {
+  async connect(force = false) {
     if (this.socket && this.socket.readyState < 2) {
-      if (!code && !force) return;
+      if (!force) return;
       this.socket.close();
     }
     this.ready = false;
     this.rejectPending('连接已更换，请查询原任务结果');
-    const settings = await this.storage.get(['endpoint', 'instanceId', 'secret']);
+    const settings = await this.storage.get(['instanceId', 'secret']);
     this.instanceId = settings.instanceId || crypto.randomUUID();
     await this.storage.set({ instanceId: this.instanceId });
-    const ws = new WebSocket(validEndpoint(settings.endpoint || 'ws://127.0.0.1:17373/'));
+    const ws = new WebSocket(ENDPOINT);
     this.socket = ws;
     const instanceId = this.instanceId;
     const clientNonce = [...crypto.getRandomValues(new Uint8Array(32))].map(x => x.toString(16).padStart(2, '0')).join('');
-    let transcript, sessionId, challengeSeen = false, pairSeen = false, sessionSecret = settings.secret;
+    let transcript, sessionId, challengeSeen = false, enrollSeen = false, sessionSecret = settings.secret;
     // Serialize frames: paired and ready can arrive while WebCrypto is still verifying.
     let frames = Promise.resolve();
     const current = () => this.socket === ws;
@@ -58,28 +59,23 @@ export class Bridge {
         challengeSeen = true;
         sessionId = message.sessionId;
         transcript = `${message.nonce}:${sessionId}:${instanceId}:${clientNonce}:1.0`;
-        if (code) send({ type: 'pair', instanceId, proof: await proof(code, 'pair-client:' + transcript) });
-        else {
-          if (!sessionSecret) throw Error('尚未配对，请运行 linggo connect');
-          send({ type: 'authenticate', instanceId, proof: await proof(sessionSecret, 'client:' + transcript) });
-        }
+        if (!sessionSecret) send({ type: 'enroll', instanceId });
+        else send({ type: 'authenticate', instanceId, proof: await proof(sessionSecret, 'client:' + transcript) });
         return;
       }
-      if (message.type === 'paired') {
-        if (!code || !challengeSeen || pairSeen || message.instanceId !== instanceId || message.sessionId !== sessionId || !/^[a-f0-9]{64}$/.test(message.secret)) throw Error('后台配对响应无效');
-        const expected = await proof(code, 'pair:' + transcript + ':' + message.secret);
-        if (!current()) return;
-        if (message.pairProof !== expected) throw Error('后台配对身份验证失败');
-        pairSeen = true;
+      if (message.type === 'enrolled') {
+        if (settings.secret || !challengeSeen || enrollSeen || message.instanceId !== instanceId || message.sessionId !== sessionId || !/^[a-f0-9]{64}$/.test(message.secret)) throw Error('后台首次连接响应无效');
+        // First-use local trust; subsequent sessions must prove the pinned secret.
+        enrollSeen = true;
         sessionSecret = message.secret;
         return;
       }
       if (message.type === 'ready') {
-        if (!challengeSeen || this.ready || !sessionSecret || (code && !pairSeen) || message.sessionId !== sessionId || message.protocolVersion !== '1.0') throw Error('后台认证未完成');
+        if (!challengeSeen || this.ready || !sessionSecret || (!settings.secret && !enrollSeen) || message.sessionId !== sessionId || message.protocolVersion !== '1.0') throw Error('后台认证未完成');
         const expected = await proof(sessionSecret, 'server:' + transcript);
         if (!current()) return;
         if (message.serverProof !== expected) throw Error('后台身份验证失败');
-        if (code) await this.storage.set({ secret: sessionSecret });
+        if (enrollSeen) await this.storage.set({ secret: sessionSecret });
         if (!current()) return;
         this.sessionId = sessionId;
         this.ready = true;

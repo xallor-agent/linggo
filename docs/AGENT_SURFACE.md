@@ -6,9 +6,10 @@
 
 | 命令 | 含义 |
 |---|---|
-| `setup --json` | 部署共享 Skill、启动后台并给出配对码；用户修改的 Skill 冲突时停止 |
-| `connect --json` | 启动后台，创建短期一次性配对码 |
-| `connect revoke INSTANCE --json` | 撤销配对实例，立即拒绝其新请求 |
+| `setup --json` | 部署共享 Skill、启动后台并返回连接状态；用户修改的 Skill 冲突时停止 |
+| `connect --json` | 启动后台，创建自动连接状态 |
+| `connect revoke INSTANCE --json` | 撤销实例，立即拒绝新请求及自动重新注册 |
+| `connect reset INSTANCE --json` | 用户明确需要恢复时解除旧实例登记；扩展本地旧凭据需同步重置 |
 | `doctor --json` | 连接诊断，离线不等于未安装 |
 | `platforms --json` | 当前扩展的账号引用与操作能力 |
 | `preview FILE --platform PLATFORM --json` | 冻结正文/素材并生成平台预览 |
@@ -26,4 +27,4 @@
 
 当前结果有 awaiting_confirmation、ready、executing、drafted、submitted、published、failed、outcome_unknown、cancelled。平台状态以真实回执为准，账号身份无可靠依据时停止，不以昵称放行。AI 审核、Linggo 自有账号和付费命令未提供。
 
-本机 IPC 仅当前用户客户端凭据可用；扩展 WS 需配对与会话认证。配对授予此用户工作区预览读取权限；账号与任务按扩展实例绑定，平台写仍要求单次确认与执行许可。
+本机 IPC 仅当前用户客户端凭据可用；扩展 WS 限定 Linggo 扩展来源，首次本机注册后使用会话认证。首次连接授予此用户工作区预览读取权限；账号与任务按扩展实例绑定，平台写仍要求单次确认与执行许可。

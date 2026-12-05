@@ -76,4 +76,4 @@ if (-not $NoPath) {
 }
 Write-Output $setup
 Write-Output "Installed CLI: $bin\linggo.cmd"
-Write-Output 'Enter the pairing code in the Linggo extension. Open a new terminal to refresh PATH.'
+Write-Output 'Linggo is running. The extension connects automatically. Open a new terminal to refresh PATH.'

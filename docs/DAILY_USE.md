@@ -2,9 +2,9 @@
 
 ## 安装与连接
 
-发行包包含 Node 运行时和依赖，用户不需要自行安装 Node/pnpm。按扩展设置页的发行命令安装 CLI 与共享 Skill，回填一次性配对码。安装流程不要求选择 Agent。
+发行包包含 Node 运行时和依赖，用户不需要自行安装 Node/pnpm。按扩展设置页的发行命令安装 CLI 与共享 Skill，服务启动后扩展自动连接。安装流程不要求选择 Agent。
 
-源码开发使用 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm cli setup --json`。若已有 CLI，运行 `linggo connect --json` 恢复后台并获取配对码。已配对扩展自动认证，不需要反复输入新码。
+源码开发使用 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm cli setup --json`。若已有 CLI，运行 `linggo connect --json` 恢复后台并自动连接扩展。扩展自动连接，不需要填写地址或连接码。
 
 `linggo doctor --json` 查看连接；`linggo bridge stop --json` 停止空闲后台。默认本地数据在 `~/.linggo`，`LINGGO_HOME` 可指定独立数据目录；WS 默认 `127.0.0.1:17373`，`LINGGO_WS_PORT` 可改端口，扩展设置也要对应修改。
 

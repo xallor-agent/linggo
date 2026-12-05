@@ -23,7 +23,7 @@ fs.writeFileSync(path.join(out,'runtime','LICENSE'),licenseText);
 copyTree(path.join(root,'skills','linggo'),path.join(out,'skills','linggo'));
 const files=[];function walk(d,p=''){for(const e of fs.readdirSync(d,{withFileTypes:true})){const rel=path.join(p,e.name);if(e.isSymbolicLink())throw Error('Nonportable link in package: '+rel);if(e.isDirectory())walk(path.join(d,e.name),rel);else files.push({path:rel.split(path.sep).join('/'),sha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(d,e.name))).digest('hex')});}}walk(out);
 const {publicKey,privateKey}=crypto.generateKeyPairSync('rsa',{modulusLength:3072});
-const manifest=Buffer.from(JSON.stringify({version:'1.1.0',platform:process.platform,arch:process.arch,files},null,2));
+const manifest=Buffer.from(JSON.stringify({version:JSON.parse(fs.readFileSync(path.join(root,'package.json'),'utf8')).version,platform:process.platform,arch:process.arch,files},null,2));
 fs.writeFileSync(path.join(out,'release.json'),manifest);fs.writeFileSync(path.join(out,'release.sig'),crypto.sign('sha256',manifest,privateKey).toString('base64'));
 const jwk=publicKey.export({format:'jwk'});const xml=`<RSAKeyValue><Modulus>${Buffer.from(jwk.n,'base64url').toString('base64')}</Modulus><Exponent>${Buffer.from(jwk.e,'base64url').toString('base64')}</Exponent></RSAKeyValue>`;
 const template=fs.readFileSync(path.join(root,'scripts','install-local.ps1'),'utf8').replace('__PUBLIC_KEY_XML__',xml).replace("'portable-release'",JSON.stringify(path.basename(out)).replaceAll('"',"'"));

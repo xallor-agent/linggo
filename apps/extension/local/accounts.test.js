@@ -1,0 +1,5 @@
+import test from 'node:test';import assert from 'node:assert/strict';
+import { probePlatformAccount } from './accounts.js';
+test('platform identity is readable without daemon connection',async()=>{const row=await probePlatformAccount({id:'csdn',name:'CSDN',authMode:'browser',capabilities:['draft'],loginUrl:'https://example.test',checkIdentity:async()=>({ok:true,id:'user-123',name:'作者'})},async()=> 'none');assert.equal(row.available,true);assert.equal(row.state.kind,'ok');assert.equal(row.identity,'user-123');});
+test('logged-in response without identity cannot show usable',async()=>{const row=await probePlatformAccount({id:'csdn',name:'CSDN',authMode:'browser',capabilities:['draft'],checkSession:async()=>({ok:true,name:'昵称'})},async()=> 'none');assert.equal(row.available,false);assert.notEqual(row.state.kind,'ok');});
+test('read-only checks never fall back to potentially mutating checkAuth',async()=>{let calls=0;const row=await probePlatformAccount({id:'test',name:'测试',authMode:'browser',capabilities:['draft'],checkAuth:async()=>{calls++;return {ok:true,id:'x'};}},async()=> 'none');assert.equal(calls,0);assert.equal(row.available,false);});

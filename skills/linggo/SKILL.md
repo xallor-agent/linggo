@@ -1,11 +1,11 @@
 ---
 name: linggo
-description: Prepare platform-specific previews and publish user-authored Markdown through the paired Linggo browser extension. Use when the user asks to preview, save a platform draft, publish, or inspect delivery results.
+description: Prepare platform-specific previews and publish user-authored Markdown through the local Linggo browser extension. Use when the user asks to preview, save a platform draft, publish, or inspect delivery results.
 ---
 
 # Linggo local publishing
 
-Use the installed `linggo` CLI. Run `linggo doctor --json` before the first operation. If disconnected, run `linggo connect --json` and ask the user to enter the short-lived code in the extension. Do not copy pairing secrets into articles or logs.
+Use the installed `linggo` CLI. Run `linggo doctor --json` before the first operation. If disconnected, run `linggo connect --json` to start the local service; the Linggo side panel connects automatically. Do not ask for an address or pairing code.
 
 1. Query `linggo platforms --json` for current platform/account references and supported modes. A logged-in account is not proof that an operation will succeed.
 2. Submit `linggo preview article.md --platform PLATFORM --request-id UNIQUE_ID --json`. Local images must be under the article directory unless the user supplies an authorized `--asset-root`.

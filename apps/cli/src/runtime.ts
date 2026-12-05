@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import http from 'node:http';
 import { WebSocketServer, WebSocket } from 'ws';
+import identity from './trusted-extension.json' with { type: 'json' };
+export const TRUSTED_ORIGIN = `chrome-extension://${identity.extensionId}`;
 export type Context = {
     role: 'cli' | 'extension';
     clientId: string;
@@ -41,13 +43,14 @@ export async function startDaemon(factory: Service | (() => Service), dir: strin
     let pairs: Record<string, {
         secret: string;
         origin: string;
+        revoked?: boolean;
     }> = {};
     try {
         pairs = JSON.parse(fs.readFileSync(pairFile, 'utf8'));
     }
     catch { }
     const savePairs = () => { fs.writeFileSync(pairFile + '.tmp', JSON.stringify(pairs), { mode: 0o600 }); fs.renameSync(pairFile + '.tmp', pairFile); };
-    let code = '', expires = 0, failures = 0;
+
     const clients = new Map<WebSocket, Context>();
     const broadcast = (method: string, data: any = {}) => { for (const ws of clients.keys())
         if (ws.readyState === WebSocket.OPEN)
@@ -57,7 +60,7 @@ export async function startDaemon(factory: Service | (() => Service), dir: strin
     server.on('upgrade', (req, socket, head) => {
         const address = server.address();
         const p = typeof address === 'object' && address ? address.port : port;
-        if (!/^chrome-extension:\/\/[a-p]{32}$/.test(req.headers.origin || '') || req.headers.host !== `127.0.0.1:${p}` || req.url !== '/') {
+        if (req.headers.origin !== TRUSTED_ORIGIN || req.headers.host !== `127.0.0.1:${p}` || req.url !== '/') {
             socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
             return;
         }
@@ -66,26 +69,17 @@ export async function startDaemon(factory: Service | (() => Service), dir: strin
     let closing = false;
     const cliCtx: Context = { role: 'cli', clientId: 'local', sessionId: 'ipc' };
     async function invoke(method: string, params: any, ctx: Context) {
-        if (method === 'pair.create') {
-            if (ctx.role !== 'cli')
-                throw fail('FORBIDDEN', 'Only local CLI can create pairing');
-            code = crypto.randomBytes(16).toString('hex');
-            expires = Date.now() + 300000;
-            failures = 0;
-            return { code, expiresAt: new Date(expires).toISOString(), url: `ws://127.0.0.1:${(server.address() as net.AddressInfo).port}` };
-        }
-        if (method === 'pair.revoke') {
-            if (ctx.role !== 'cli')
-                throw fail('FORBIDDEN', 'Only local CLI can revoke pairing');
-            delete pairs[String(params.instanceId)];
+        if (method === 'pair.revoke' || method === 'pair.reset') {
+            if (ctx.role !== 'cli') throw fail('FORBIDDEN', 'Only local CLI can change trusted instances');
+            const instanceId = String(params.instanceId || '');
+            if (!/^[a-zA-Z0-9_-]{8,100}$/.test(instanceId)) throw fail('INVALID_INPUT', 'Invalid instance');
+            for (const [ws,c] of clients) if(c.instanceId === instanceId) {
+                clients.delete(ws); service.disconnected(instanceId,c.sessionId); ws.close(4003,'trust changed');
+            }
+            if(method==='pair.reset') delete pairs[instanceId];
+            else pairs[instanceId] = {secret:'',origin:TRUSTED_ORIGIN,revoked:true};
             savePairs();
-            for (const [ws, c] of clients)
-                if (c.instanceId === params.instanceId) {
-                    clients.delete(ws);
-                    service.disconnected(c.instanceId!, c.sessionId);
-                    ws.close(4003, 'revoked');
-                }
-            return { revoked: true };
+            return {instanceId,revoked:method==='pair.revoke',reset:method==='pair.reset'};
         }
         if (method === 'bridge.stop') {
             if (ctx.role !== 'cli')
@@ -98,7 +92,7 @@ export async function startDaemon(factory: Service | (() => Service), dir: strin
         }
         if (method === 'system.status') {
             const s = await service.dispatch(method, params, ctx);
-            return { ...s, connectedInstances: [...clients.values()].map(x => x.instanceId), pairedInstances: Object.keys(pairs), webSocketPort: (server.address() as net.AddressInfo).port, pid: process.pid };
+            return { ...s, connectedInstances: [...clients.values()].map(x => x.instanceId), pairedInstances: Object.keys(pairs).filter(key=>!pairs[key].revoked), webSocketPort: (server.address() as net.AddressInfo).port, pid: process.pid };
         }
         const data = await service.dispatch(method, params, ctx);
         if (!/(?:\.get|\.list|\.status)$/.test(method))
@@ -144,23 +138,19 @@ export async function startDaemon(factory: Service | (() => Service), dir: strin
                             throw fail('AUTH_FAILED', 'Invalid instance');
                         const transcript = `${nonce}:${sessionId}:${m.instanceId}:${clientNonce}:1.0`;
                         let authenticatedSecret: string;
-                        if (m.type === 'pair') {
-                            if (failures >= 10 || Date.now() > expires || !code || typeof m.proof !== 'string' || !equal(proofFor(code, 'pair-client:' + transcript), m.proof)) {
-                                failures++;
-                                throw fail('AUTH_FAILED', 'Pairing code invalid or expired');
-                            }
-                            if (pairs[m.instanceId])
-                                throw fail('INSTANCE_EXISTS', 'Authenticate existing instance or revoke before pairing again');
-                            const pairingCode = code; code = '';
+                        if (m.type === 'enroll') {
+                            // TOFU: first local endpoint is trusted under the personal OS-user boundary.
+                            // Origin is an allowlist, not a secret or proof against local malware.
+                            if(pairs[m.instanceId]?.revoked) throw fail('REVOKED','Instance revoked; run linggo connect reset INSTANCE explicitly');
+                            if(pairs[m.instanceId]) throw fail('INSTANCE_EXISTS','Existing instance must authenticate; reset explicitly to enroll again');
                             const secret = crypto.randomBytes(32).toString('hex');
-                            pairs[m.instanceId] = { secret, origin: req.headers.origin! };
-                            savePairs();
+                            pairs[m.instanceId] = {secret,origin:req.headers.origin!}; savePairs();
                             authenticatedSecret = secret;
-                            ws.send(JSON.stringify({ type: 'paired', secret, instanceId: m.instanceId, sessionId, pairProof: proofFor(pairingCode, 'pair:' + transcript + ':' + secret) }));
+                            ws.send(JSON.stringify({type:'enrolled',secret,instanceId:m.instanceId,sessionId}));
                         }
                         else if (m.type === 'authenticate') {
                             const pair = pairs[m.instanceId];
-                            if (!pair || pair.origin !== req.headers.origin || typeof m.proof !== 'string' || !equal(proofFor(pair.secret, 'client:' + transcript), m.proof))
+                            if (!pair || pair.revoked || pair.origin !== req.headers.origin || typeof m.proof !== 'string' || !equal(proofFor(pair.secret, 'client:' + transcript), m.proof))
                                 throw fail('AUTH_FAILED', 'Authentication failed');
                             authenticatedSecret = pair.secret;
                         }

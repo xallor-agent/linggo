@@ -2,7 +2,7 @@
 
 本版部署单个用户级 CLI 包及浏览器扩展，Skill 同包安装。没有独立 Web/API/Worker 或 Docker 服务启动流程。
 
-开发：`pnpm install --frozen-lockfile` → `pnpm build` → `pnpm cli setup --json`，浏览器加载 `apps/extension` 并配对。
+开发：`pnpm install --frozen-lockfile` → `pnpm build` → `pnpm cli setup --json`，浏览器加载 `apps/extension` 后自动连接。
 
 发行：扩展设置页提供固定发行版的 Windows x64 安装指引；安装器验证摘要、签名及分阶段复制的文件，部署到当前用户目录，不要求管理员权限。旧版本和用户自定义 Skill 不静默覆盖。
 

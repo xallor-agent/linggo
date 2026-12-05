@@ -4,9 +4,9 @@
 
 ## 使用流程
 
-1. 安装/加载浏览器扩展，在 Popup 查看安装引导。
+1. 安装/加载浏览器扩展，在侧栏 查看安装引导。
 2. 在浏览器所在 Windows 电脑执行发行版安装命令，安装用户级 CLI 和共享 `~/.agents/skills/linggo/`。
-3. 在扩展输入 CLI 给出的一次性配对码。
+3. CLI 启动服务后，扩展自动连接。
 4. Agent 调用 CLI 提交文章，扩展打开完整平台预览。
 5. 核对平台、账号、草稿/公开模式后，在预览页确认。
 6. CLI 和扩展查询同一任务账本；失败不自动再次发布。
@@ -15,7 +15,7 @@ Linggo 自有账号、订阅、付费和 AI 审核留待后续开发，本版没
 
 ```text
 Agent + Skill → CLI → 本地后台 / SQLite / Formatter
-                           ↕ 已配对 WebSocket
+                           ↕ 本机自动连接
                       浏览器扩展 → 目标平台
 ```
 
@@ -29,7 +29,7 @@ pnpm build
 pnpm cli setup --json
 ```
 
-Chrome/Edge 的扩展管理页面加载 `apps/extension`，将 setup 返回的 code 填入设置页。开发者模式加载不等于浏览器商店上架。终端会启动隐藏后台，不需要单独开 API/Worker。
+Chrome/Edge 的扩展管理页面加载 `apps/extension`，setup 启动服务后扩展自动连接。开发者模式加载不等于浏览器商店上架。终端会启动隐藏后台，不需要单独开 API/Worker。
 
 ```bash
 pnpm cli preview fixtures/sample-note.md --platform csdn --json

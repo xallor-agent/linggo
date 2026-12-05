@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Linggo 发布助手",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Linggo 发布桥：检查登录并投递已适配内容（格式化由 Linggo 完成）。",
   "icons": {
     "16": "icons/transparent.png",
@@ -16,7 +16,8 @@
     "cookies",
     "declarativeNetRequest",
     "declarativeNetRequestWithHostAccess",
-    "unlimitedStorage"
+    "unlimitedStorage",
+    "sidePanel"
   ],
   "host_permissions": [
     "https://www.zhihu.com/*",
@@ -58,11 +59,14 @@
     "default_icon": {
       "16": "icons/transparent.png",
       "32": "icons/transparent.png"
-    },
-    "default_popup": "popup.html"
+    }
   },
-  "options_page": "options.html",
+  "options_page": "popup.html",
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'self' ws://127.0.0.1:* https:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'self'"
-  }
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA+nt6Zjcw4s9JSMNmBKAA5xxyBzJ3lYPrEfN68k8+wLORDKHPQscCqmq6Ae+tTGo2Czo5yVJRfuB1Du2jl+qpMda8cyy5GkOuCjQrtNaTEbzs2OraeYXD4kH9ceC90xqVUfZRJqIcl3jVWbhbV4p9IQXXO3NWrDGmVGMOaeU5asx+mmvV5PoO2WtFbCz2c6mfRzIWr7Q0j4BXjnS5ZyKV32h+tGXPHe8J6n83XBBmCFSDPIcDwUH9C3t3vHMh48iXZoslLtszzRGB4EQSFBoHGP7jv2T0sp6De5aM7/8/slkuldCFMNDPX968VBRLXA1yivViqEJNfHMTYry7ic1CFQIDAQAB"
 }

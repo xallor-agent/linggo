@@ -1,8 +1,0 @@
-import { setupInstall } from './install-ui.js';
-import {$,send,rpc,notice,run,node} from './ui.js';let revision;
-async function load(){const s=await send('status');$('endpoint').value=s.endpoint||'ws://127.0.0.1:17373/';$('status').textContent=s.connected?'已连接':s.error||'尚未连接';$('patState').textContent=({none:'未配置',present:'已配置',invalid:'令牌失效'})[await send('pat-status')];if(s.connected){$('code').value='';const c=await rpc('config.get');revision=c.revision;$('auto').checked=c.previewAutoShow;const {platforms}=await rpc('platforms.list');$('platforms').replaceChildren();for(const a of platforms){const line=node('div','','task');line.append(node('strong',a.name||a.platform),node('p',`${a.displayName||''} · ${a.available?'身份可核实':a.error||'请登录'}`));if(a.loginUrl&&/^https:\/\//.test(a.loginUrl)){const l=node('a','打开平台');l.href=a.loginUrl;l.target='_blank';l.rel='noopener';line.append(l);}$('platforms').append(line);}}}
-$('pair').onclick=run(async()=>{await send('connect',{endpoint:$('endpoint').value,code:$('code').value.trim()||undefined});notice('正在连接，请稍候刷新状态');setTimeout(()=>void run(load)(),1500);});
-$('refresh').onclick=run(async()=>{await send('refresh');await load();});$('patSave').onclick=run(async()=>{const status=await send('pat-save',{value:$('pat').value});$('pat').value='';$('patState').textContent=({none:'未配置',present:'已配置',invalid:'令牌失效'})[status];notice('令牌已保存到本机扩展');});
-$('save').onclick=run(async()=>{const c=await rpc('config.set',{revision,previewAutoShow:$('auto').checked});revision=c.revision;notice('已保存');});$('copy').onclick=run(async()=>{await navigator.clipboard.writeText('linggo connect');notice('已复制');});void run(load)();
-
-setupInstall();

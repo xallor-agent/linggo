@@ -83,11 +83,11 @@ async function main() {
         return;
     }
     if (!args.length || args.includes('--help'))
-        return { commands: ['setup', 'connect [revoke INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish', 'status JOB', 'jobs', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
+        return { commands: ['setup', 'connect [revoke|reset INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish', 'status JOB', 'jobs', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
     if (args[0] === 'setup') {
         await ensureDaemon();
         const skill = installSkill();
-        return { skill, pairing: await rpc(dir, 'pair.create', {}, requestId) };
+        return { skill, connection: await rpc(dir, 'system.status', {}, requestId), nextAction: '扩展将自动连接本地服务' };
     }
     if (args[0] === 'doctor' || (args[0] === 'bridge' && args[1] === 'status')) {
         try {
@@ -108,7 +108,8 @@ async function main() {
     }
     switch (args[0]) {
         case 'connect':
-            method = args[1] === 'revoke' ? 'pair.revoke' : 'pair.create';
+            if (args[1] && !['revoke','reset'].includes(args[1])) throw err('INVALID_INPUT','使用 connect [revoke|reset INSTANCE]');
+            method = args[1] === 'revoke' ? 'pair.revoke' : args[1] === 'reset' ? 'pair.reset' : 'system.status';
             params.instanceId = args[2];
             break;
         case 'platforms':
