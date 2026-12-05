@@ -41,4 +41,6 @@ API：`http://127.0.0.1:3000`。在浏览器扩展管理页启用开发者模式
 
 [产品书：CLI + Skill + 扩展（目标设计）](docs/PRODUCT_BOOK.md) · [产品方向](docs/VISION.md) · [当前产品边界](docs/PRODUCT.md) · [当前 Agent 接口](docs/AGENT_SURFACE.md) · [路线图](docs/ROADMAP.md) · [变更记录](CHANGELOG.md)
 
+[产品设计对抗性评审](docs/PRODUCT_REVIEW.md)记录架构与扩展交互建议的取舍。
+
 MIT，见 [LICENSE](LICENSE)。

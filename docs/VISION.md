@@ -1,17 +1,17 @@
 # Linggo Vision
 
-主线是 **插件 + 本地 Agent 编辑**。扩展负责浏览器账号、平台适配和投递体验；本地 Agent 负责写作、润色、结构调整，通过 HTTP/CLI 操作 Linggo。
+Linggo 的目标是 **CLI + Skill + 浏览器扩展**：用户在已有 Agent/编辑器中创作，Linggo 提供平台适配预览、可选 AI 内容审核、用户确认、可靠投递与结果恢复。
 
-后续产品收敛为 **CLI + Skill + 扩展**：CLI 提供工具入口并管理内置桥接，Skill 指导 Agent，扩展承接平台预览、可选付费 AI 审核入口、用户确认和投递。完整目标流程及实现边界见 [产品书](PRODUCT_BOOK.md)；当前版本仍是既有 HTTP/CLI 架构。
+CLI 提供统一工具入口，其安装包内的后台管理业务账本和连接。Skill 指导 Agent 使用同一合同。扩展通过 Popup 提供快捷入口，通过完整 Preview 页展示正文、审核报告和发布确认，通过 Settings 管理长期偏好。
 
-不再建设独立网页编辑平台或站内 AI 助手，不绑定某种编辑器或模型。Codex、Cursor、OpenClaw 等是可选择的 Agent 宿主；Obsidian、Markdown 文件是可选输入源。
+## 产品边界
 
-## 边界
+- 软件校验执行必需条件；内容质量和适宜性由可选 AI 审核提供意见，用户决定。
+- 预览、审核与发布围绕不可变版本关联。自动展示与自动审核是独立偏好，自动审核默认关闭，付费行为需要明确范围和预算授权。
+- BestEffort 复用浏览器登录态，由扩展执行；Official 使用发布端官方凭证，由 CLI 后台执行。两类执行器共享意图、授权、任务和回执合同。
+- 已提交内容与任务以单一本地账本为准，源文件仍供用户继续编辑。平台产物不覆盖原稿。
+- 连接恢复和回执上报可自动恢复，外部平台写操作首期不自动重发；结果未知时核实证据，不猜测成功或失败。
+- 创作端与发布端可分离，预留 SSH/WSL/容器等接入。平台会话留在发布端，远程连接不自动获得发布授权。
+- 基础预览与发布无需 AI 服务账户；审核是可选增强能力。无独立网页编辑平台、站内写作助手或首期 MCP。
 
-- 本地文件可用于创作；提交到 Linggo 的内容版本、审核、作业、回执以 SQLite 为事实来源。
-- Agent 经 Application 的 HTTP/CLI 接口保存内容。重复 `content import` 会跳过已有路径，更新正文应使用 PATCH；不承诺文件双向同步。
-- 扩展持有 BestEffort 登录态，服务端不托管 Cookie。格式化留在 formatter，扩展负责平台传输。
-- Official 由 Worker 执行；BestEffort 失败永久停放，用户明确重试后才重新投递。
-- `simulated` 不算真实投递。成功以平台草稿或公开发布的回执为准。
-
-优先投入 CLI 桥接、Skill、扩展预览与可靠投递，再推进可选付费 AI 审核；MCP 暂不建设，调度延后。阶段与验收见 [ROADMAP](ROADMAP.md)。
+完整目标与阶段验收见 [产品书](PRODUCT_BOOK.md) 和 [ROADMAP](ROADMAP.md)。当前 v1.0.0 仍使用既有 HTTP/CLI、API/Worker 架构，现状见 [PRODUCT](PRODUCT.md) 和 [AGENT_SURFACE](AGENT_SURFACE.md)；目标命令和 UI 尚未落地。

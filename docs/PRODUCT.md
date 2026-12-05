@@ -4,7 +4,7 @@
 
 Linggo = 浏览器插件 + 本地 Agent 编辑。内容通过 HTTP/CLI 进入 Application，扩展完成 BestEffort 投递，Worker 处理 Official。独立网页编辑平台已删除。
 
-交付物：扩展、本机 API、CLI、内容/版本/审核/队列/回执核心。MCP、配额调度和完整统计仍在路线图。
+交付物：扩展、本机 API、CLI、内容/版本/审核/队列/回执核心。后续交付与当前版本分开记录，见 [路线图](ROADMAP.md)。
 
 ## Support tiers
 
