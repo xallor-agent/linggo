@@ -5,14 +5,15 @@
     "rootDir": "src",
     "composite": true
   },
-  "include": ["src/**/*"],
+  "include": [
+    "src/**/*"
+  ],
   "references": [
-    { "path": "../core" },
-    { "path": "../db" },
-    { "path": "../domain" },
-    { "path": "../formatter" },
-    { "path": "../publisher" },
-    { "path": "../queue" },
-    { "path": "../agent-bridge" }
+    {
+      "path": "../db"
+    },
+    {
+      "path": "../formatter"
+    }
   ]
 }

@@ -97,6 +97,7 @@ export class LocalService {
     async dispatch(method: string, p: RecordData = {}, c: LocalContext): Promise<any> {
         if (!c || !['cli', 'extension'].includes(c.role))
             fail('FORBIDDEN', 'Authenticated client required');
+        if (c.role !== 'cli' && ['publish.create', 'job.retry'].includes(method)) fail('FORBIDDEN', 'CLI workflow required');
         switch (method) {
             case 'system.status': return { destinationId: this.destinationId, protocolVersion: '1.0', executing: this.list('job').filter(j => j.status === 'executing').length };
             case 'preview.create': {

@@ -1,6 +1,6 @@
 # Linggo 扩展 — Agent 操作指南
 
-Chrome/Edge MV3 本地发布扩展：Popup 是快捷入口，Preview 标签页承担完整预览和发布确认，Options 管理连接、平台与本机凭证。AI 审核和 Linggo 自有账户体系延后。
+Chrome/Edge MV3 本地发布扩展：工具栏打开原有平台侧栏，Preview 标签页仅阅读正文。安装弹窗和齿轮设置保持紧凑，发布确认在侧栏待确认任务行完成。AI 审核和 Linggo 自有账户体系延后。
 
 ## 模块职责
 
@@ -8,7 +8,7 @@ Chrome/Edge MV3 本地发布扩展：Popup 是快捷入口，Preview 标签页�
 - `local/bridge.js`：已配对回环 WebSocket、双向挑战认证、会话与请求；只有服务端身份通过后才可处理任务。
 - `local/executor.js`：一次执行许可、持久执行标记、账号核对、外部写阶段证据、回执上报和恢复。
 - `local/context.js`：当前串行执行的严格身份/素材上下文。
-- `popup.*`、`preview.*`、`options.*`：共享后台业务对象；不另建内容库或任务状态机。
+- `popup.*`（侧栏）、`preview.*`（只读文章）：共享后台业务对象；不另建内容库或任务状态机。
 - `platforms/registry.js`：唯一扩展平台注册表，平台列表由 registry 派生。
 - `platforms/<platform>/`：平台身份、传输、草稿/发布实现；`media/`：可复用图床处理；`shared/`：通用会话、能力与错误处理。
 - `local/release.js`：发行打包生成的安装地址及固定 SHA 安装命令，不手改未经验证的下载地址。
@@ -18,9 +18,9 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 ## 连接和授权
 
 1. 扩展主动连接 `ws://127.0.0.1:<port>/`；不使用旧 HTTP claim/complete 队列。
-2. 每 socket 生成新 clientNonce，验证挑战、pairProof、serverProof。配对码不作为明文请求发送；secret 不写日志、URL 或云同步。
+2. 每 socket 生成新 clientNonce，验证挑战和 serverProof。首次自动登记限固定扩展身份，后续认证固定本机 secret；secret 不写日志、URL 或云同步。
 3. stale socket 的消息不能改变当前会话。配对只允许已声明的工作区访问，不是发布授权。
-4. `intent.confirm` 仅允许同扩展 Preview 页面来源；网页/content script 不得调用确认。后台仍需核验 job/instance/hash。
+4. `intent.confirm` 仅允许同扩展侧栏 `popup.html` 来源；网页/content script 不得调用确认。后台仍需核验 job/instance/hash。
 5. `job.start` 返回本次首次许可后，先持久化 consumed，再调用平台。重复许可/旧执行键绝不重新执行。
 6. 回执 ACK 后可以清理大载荷，执行标记保留。重连只恢复查询/回执，不自动重发平台写请求。
 7. 发生外部副作用后丢失结果，报告 outcome_unknown；不因客户端超时判成“没有发布”。
@@ -53,8 +53,8 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 
 - 预览 iframe 使用 sandbox，脚本/远程资源关闭；不把文章 HTML 注入高权限扩展页面。
 - 当前文章来自明确 previewId，不自动抓取当前网站正文或切换用户正在确认的目标。
-- 待确认时锁定表单并显示冻结目标和参数；修改需要取消原意图并重新准备。
-- 未知结果重试使用明确的重复风险确认；基础操作不调用系统弹框。
+- CLI 创建发布意图，侧栏仅显示冻结文章、平台、账号和模式，并提供确认/取消；不同模式的待确认任务不能静默合并。预览页不得创建任务、确认、取消或重试。
+- 未知结果重试由 CLI 明确处理；界面不提供重复的重试流程，基础操作不调用系统弹框。
 - 状态和提示使用业务原因，不用 HTTP/DNR/XSRF 技术猜测覆盖平台明确错误。
 
 ## 测试与收尾

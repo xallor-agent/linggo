@@ -28,3 +28,5 @@
 当前结果有 awaiting_confirmation、ready、executing、drafted、submitted、published、failed、outcome_unknown、cancelled。平台状态以真实回执为准，账号身份无可靠依据时停止，不以昵称放行。AI 审核、Linggo 自有账号和付费命令未提供。
 
 本机 IPC 仅当前用户客户端凭据可用；扩展 WS 限定 Linggo 扩展来源，首次本机注册后使用会话认证。首次连接授予此用户工作区预览读取权限；账号与任务按扩展实例绑定，平台写仍要求单次确认与执行许可。
+
+只有 CLI 可调用创建发布/重试用例。预览页只允许读取预览，侧栏负责一次确认/取消。详细失败与执行证据通过 status 返回，页面不重复呈现后台工作流。

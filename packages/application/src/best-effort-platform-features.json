@@ -1,8 +1,0 @@
-{
-  "zhihu": { "draft": true, "publish": true },
-  "csdn": { "draft": true, "publish": true },
-  "juejin": { "draft": true, "publish": true },
-  "jianshu": { "draft": true, "publish": false },
-  "cnblogs": { "draft": true, "publish": true },
-  "toutiao": { "draft": true, "publish": true }
-}

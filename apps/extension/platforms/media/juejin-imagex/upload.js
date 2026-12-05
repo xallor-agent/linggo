@@ -1,3 +1,4 @@
+import { dataImageToBlob } from "../image-data.js";
 /**
  * Juejin ImageX 5-step upload (clean-room control flow).
  *
@@ -210,7 +211,7 @@ export async function uploadBlobViaImageX(blob, opts = {}) {
 export async function uploadSrcViaImageX(src, opts = {}) {
   let blob;
   if (src.startsWith("data:image/")) {
-    blob = await fetch(src).then((r) => r.blob());
+    blob = dataImageToBlob(src);
   } else {
     const r = await fetch(src, { credentials: "omit" });
     if (!r.ok) throw new Error(`fetch image ${r.status}`);

@@ -13,12 +13,9 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "migrate": "tsx src/migrate.ts",
     "test": "node --import tsx --test src/**/*.test.ts"
   },
-  "dependencies": {
-    "@linggo/core": "workspace:*"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@types/node": "^22.10.2",
     "tsx": "^4.19.2",

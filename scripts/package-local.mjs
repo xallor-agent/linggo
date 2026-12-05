@@ -13,7 +13,10 @@ if(!pnpmEntry)throw Error('Set LINGGO_PNPM_ENTRY to the installed pnpm.cjs build
 if(!resume){const deploy=spawnSync(process.execPath,[pnpmEntry,'--config.node-linker=hoisted','--filter','@linggo/cli','deploy','--prod',out],{cwd:root,stdio:'inherit'});if(deploy.status!==0)throw Error('pnpm deploy failed');}
 function copyTree(source,target){if(!fs.existsSync(target))fs.mkdirSync(target,{recursive:true});for(const e of fs.readdirSync(source,{withFileTypes:true})){const a=path.join(source,e.name),b=path.join(target,e.name);if(e.isDirectory())copyTree(a,b);else if(e.isSymbolicLink())throw Error('Unexpected source link');else fs.copyFileSync(a,b);}}
 copyTree(path.join(root,'apps','cli','dist'),path.join(out,'dist'));
-for(const name of fs.readdirSync(path.join(root,'packages'))){const source=path.join(root,'packages',name,'dist'),target=path.join(out,'node_modules','@linggo',name,'dist');if(fs.existsSync(source)&&fs.existsSync(path.dirname(target)))copyTree(source,target);}
+// Workspace packages deploy only declared build artifacts; remove retired compiled modules from staging below.
+function pruneRetired(dir,source){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const file=path.join(dir,e.name);if(e.isDirectory()){pruneRetired(file,path.join(source,e.name));continue;}const stem=e.name.replace(/(?:\.d\.ts(?:\.map)?|\.js(?:\.map)?)$/,'');if((stem!==e.name&&!fs.existsSync(path.join(source,stem+'.ts'))&&!fs.existsSync(path.join(source,stem+'.js')))||(e.name.endsWith('.json')&&!fs.existsSync(path.join(source,e.name)))){if(!path.resolve(file).startsWith(out+path.sep))throw Error('Invalid staging path');fs.unlinkSync(file);}}}
+pruneRetired(path.join(out,'dist'),path.join(root,'apps','cli','src'));
+for(const name of fs.readdirSync(path.join(root,'packages'))){const source=path.join(root,'packages',name,'dist'),target=path.join(out,'node_modules','@linggo',name,'dist');if(fs.existsSync(source)&&fs.existsSync(path.dirname(target))){copyTree(source,target);pruneRetired(target,path.join(root,'packages',name,'src'));}}
 fs.mkdirSync(path.join(out,'runtime'),{recursive:true});fs.copyFileSync(process.execPath,path.join(out,'runtime',process.platform==='win32'?'node.exe':'node'));
 let licenseText;
 if(process.env.LINGGO_NODE_LICENSE)licenseText=fs.readFileSync(process.env.LINGGO_NODE_LICENSE,'utf8');

@@ -1,3 +1,4 @@
+import { assertUiOperation } from './local/ui-policy.js';
 import { probePlatformAccount } from './local/accounts.js';
 import { Bridge, VERSION } from './local/bridge.js';
 import { executeJob, recoverJournal } from './local/executor.js';
@@ -28,9 +29,8 @@ async function collectAccounts(){
 }
 async function drain(){if(busy||!bridge.ready)return;if(refreshing)await refreshing;if(busy)return;busy=true;try{const {jobs}=await rpc('jobs.list');for(const job of jobs||[])if(job.status==='ready'&&job.instanceId===bridge.instanceId)await executeJob(job,{rpc,storage,adapter:getPlatform(job.platform)});}finally{busy=false;}}
 async function showPreview(previewId){await storage.set({selectedPreview:previewId});await chrome.tabs.create({url:chrome.runtime.getURL('preview.html')+'?previewId='+encodeURIComponent(previewId)});}
-const allowed=new Set(['system.status','preview.list','preview.get','platforms.list','jobs.list','job.get','publish.create','job.cancel','job.retry','config.get','config.set']);
 async function message(msg,sender){
- const base=chrome.runtime.getURL('');if(sender.id!==chrome.runtime.id||!sender.url?.startsWith(base)||!['popup.html','preview.html'].includes(new URL(sender.url).pathname.slice(1)))throw Error('禁止来自网页的操作');
+ const base=chrome.runtime.getURL('');assertUiOperation(msg,sender,chrome.runtime.id,base);
  if(msg.type==='status')return {connected:bridge.ready,error:bridge.error,version:VERSION,instanceId:bridge.instanceId,...await storage.get(['selectedPreview'])};
  if(msg.type==='connect'){await bridge.connect(true);return {connecting:true};}
  if(msg.type==='refresh'){const result=await refreshAccounts();void drain().catch(()=>{});return result;}
@@ -42,8 +42,8 @@ async function message(msg,sender){
  if(msg.type==='pat-status')return getCnblogsPatStatus();
  if(msg.type==='pat-save'){if(!sender.url.startsWith(base+'popup.html'))throw Error('仅设置页可保存凭证');await saveCnblogsPat(msg.value);return getCnblogsPatStatus();}
  if(msg.type==='rpc'){
-  if(msg.method==='intent.confirm'){if(!sender.url.startsWith(base+'preview.html'))throw Error('仅预览页可确认');const result=await rpc(msg.method,msg.params);void drain().catch(e=>{bridge.error=e.message;});return result;}
-  if(!allowed.has(msg.method))throw Error('不允许的操作');return rpc(msg.method,msg.params);
+  if(msg.method==='intent.confirm'){const result=await rpc(msg.method,msg.params);void drain().catch(e=>{bridge.error=e.message;});return result;}
+  return rpc(msg.method,msg.params);
  }
  throw Error('未知操作');
 }

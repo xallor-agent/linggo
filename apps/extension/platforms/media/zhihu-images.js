@@ -1,3 +1,4 @@
+import { dataImageToBlob } from "./image-data.js";
 /**
  * Zhihu article image MediaProvider — upload via zhuanlan uploaded_images.
  * Soft-fail via media/rewrite.js (keep original src + warnings).
@@ -55,7 +56,7 @@ async function uploadZhihuImageSrc(src) {
   let blob;
   let name = `linggo-${Date.now()}.png`;
   if (src.startsWith("data:image/")) {
-    blob = await fetch(src).then((r) => r.blob());
+    blob = dataImageToBlob(src);
     if (src.startsWith("data:image/svg+xml")) name = name.replace(/\.png$/, ".svg");
   } else {
     const r = await fetch(src, { credentials: "omit" });

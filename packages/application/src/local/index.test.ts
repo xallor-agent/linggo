@@ -59,3 +59,9 @@ test('other browser cannot read/confirm bound job or impersonate result', async 
     await assert.rejects(service.dispatch('job.get', { jobId: job.id }, other), /bound|forbidden/i);
     await assert.rejects(service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, other), /bound|forbidden/i);
 });
+test('extension UI cannot create a second publish workflow or silently retry', async () => {
+ const {service,preview,create,job}=await fixture();
+ await assert.rejects(service.dispatch('publish.create',{...create,previewId:preview.id,requestId:'ui-create'},ext),/CLI/);
+ await service.dispatch('job.cancel',{jobId:job.id,requestId:'cancel-for-retry'},cli);
+ await assert.rejects(service.dispatch('job.retry',{jobId:job.id,requestId:'ui-retry'},ext),/CLI/);
+});

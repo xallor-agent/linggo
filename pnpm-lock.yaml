@@ -33,38 +33,14 @@ importers:
 
   apps/extension: {}
 
-  packages/agent-bridge:
-    devDependencies:
-      tsx:
-        specifier: ^4.19.2
-        version: 4.23.0
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
-
   packages/application:
     dependencies:
-      '@linggo/agent-bridge':
-        specifier: workspace:*
-        version: link:../agent-bridge
-      '@linggo/core':
-        specifier: workspace:*
-        version: link:../core
       '@linggo/db':
         specifier: workspace:*
         version: link:../db
-      '@linggo/domain':
-        specifier: workspace:*
-        version: link:../domain
       '@linggo/formatter':
         specifier: workspace:*
         version: link:../formatter
-      '@linggo/publisher':
-        specifier: workspace:*
-        version: link:../publisher
-      '@linggo/queue':
-        specifier: workspace:*
-        version: link:../queue
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -93,10 +69,6 @@ importers:
         version: 5.9.3
 
   packages/db:
-    dependencies:
-      '@linggo/core':
-        specifier: workspace:*
-        version: link:../core
     devDependencies:
       '@types/node':
         specifier: ^22.10.2
@@ -148,41 +120,12 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
-  packages/ingest:
-    dependencies:
-      '@linggo/core':
-        specifier: workspace:*
-        version: link:../core
-    devDependencies:
-      tsx:
-        specifier: ^4.19.2
-        version: 4.23.0
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
-
   packages/publisher:
     dependencies:
       '@linggo/core':
         specifier: workspace:*
         version: link:../core
     devDependencies:
-      tsx:
-        specifier: ^4.19.2
-        version: 4.23.0
-      typescript:
-        specifier: ^5.7.2
-        version: 5.9.3
-
-  packages/queue:
-    dependencies:
-      '@linggo/db':
-        specifier: workspace:*
-        version: link:../db
-    devDependencies:
-      '@types/node':
-        specifier: ^22.10.2
-        version: 22.20.1
       tsx:
         specifier: ^4.19.2
         version: 4.23.0

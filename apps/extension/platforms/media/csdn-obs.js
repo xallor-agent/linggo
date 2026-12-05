@@ -1,3 +1,4 @@
+import { dataImageToBlob, cachedImageUpload } from "./image-data.js";
 /**
  * CSDN Huawei OBS MediaProvider — signature → form upload → CDN URL.
  * Soft-fail via media/rewrite.js (keep original src + warnings).
@@ -32,7 +33,7 @@ async function uploadImageSrc(src) {
   let blob;
   let ext = "png";
   if (src.startsWith("data:image/")) {
-    blob = await fetch(src).then((r) => r.blob());
+    blob = dataImageToBlob(src);
     const m = src.match(/^data:image\/([a-z0-9+.-]+);/i);
     if (m) ext = normalizeExt(m[1]);
   } else {
@@ -92,10 +93,10 @@ async function uploadImageSrc(src) {
  * @param {string} markdown
  * @returns {Promise<{ markdown: string, warnings: string[] }>}
  */
-export async function materializeCsdnMarkdownImages(markdown) {
+export async function materializeCsdnMarkdownImages(markdown, upload = uploadImageSrc) {
   return rewriteMarkdownImages(markdown, {
     shouldSkip: isCsdnHostedImage,
-    upload: uploadImageSrc,
+    upload,
     logTag: "csdn-obs",
   });
 }
@@ -104,10 +105,10 @@ export async function materializeCsdnMarkdownImages(markdown) {
  * @param {string} html
  * @returns {Promise<{ html: string, warnings: string[] }>}
  */
-export async function materializeCsdnHtmlImages(html) {
+export async function materializeCsdnHtmlImages(html, upload = uploadImageSrc) {
   return rewriteHtmlImages(html, {
     shouldSkip: isCsdnHostedImage,
-    upload: uploadImageSrc,
+    upload,
     logTag: "csdn-obs",
   });
 }
@@ -117,15 +118,16 @@ export const csdnObsProvider = {
   id: "csdn-obs",
   async materialize(input) {
     const warnings = [];
+    const upload = cachedImageUpload(uploadImageSrc);
     let markdown = input.markdown;
     let html = input.html;
     if (markdown != null) {
-      const md = await materializeCsdnMarkdownImages(String(markdown));
+      const md = await materializeCsdnMarkdownImages(String(markdown), upload);
       markdown = md.markdown;
       warnings.push(...md.warnings);
     }
     if (html != null) {
-      const h = await materializeCsdnHtmlImages(String(html));
+      const h = await materializeCsdnHtmlImages(String(html), upload);
       html = h.html;
       warnings.push(...h.warnings);
     }

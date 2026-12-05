@@ -2,7 +2,7 @@
 
 ## 产品主线（v1.0.0）
 
-插件 + 本地 Agent 编辑。网页编辑平台已移除；不要重新引入 React/Vite 工作台。CLI 经 Application LocalService 保存正文和发布状态，扩展负责浏览器会话和投递。
+插件 + 本地 Agent 编辑。网页编辑平台已移除；不要重新引入 React/Vite 工作台。CLI 经 Application LocalService 保存正文和发布状态，扩展侧栏负责浏览器状态和一次发布确认；预览页只读，不创建/确认/重试任务。
 
 修改共享包后自行 rebuild；已有 CLI 后台在运行时安全停止并重启，扩展改动后跑测试并提醒重新加载。导入路径/跨项目移动与失败处理契约继续保留。
 
@@ -122,7 +122,7 @@
    - **平台特性 / 能力面变动**另见下节「平台特性变更：同轮更新文档」——不得只改代码留过期 Plan。
 
 5. **双 SoT 只保留有理由的**  
-   允许：Node claim 的 FEATURES JSON ↔ 扩展 `capabilities`（有对账测例）。  
+   平台执行能力由扩展 registry/capabilities 拥有，LocalService 消费其快照；旧 claim FEATURES JSON 已删除，不恢复第二套能力表。
    禁止：无对账的平行派生（UI 同时读 `capabilities` 与已派生的 `features` 做同一判断；两套同义产品句无锁测）。
 
 6. **替换探测 / 会话后扫调用图**  
