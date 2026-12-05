@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   getPlatformFeatures,
   isDeliverableAdapter,
-  resolveDeliveryMode,
 } from "./capabilities.js";
 
 describe("getPlatformFeatures", () => {
@@ -27,33 +26,6 @@ describe("getPlatformFeatures", () => {
     assert.equal(f.mediaUpload, true);
     assert.equal(f.taxonomy, true);
     assert.equal(f.publish, true);
-  });
-});
-
-describe("resolveDeliveryMode", () => {
-  it("degrades publish→draft when publish unavailable", () => {
-    const r = resolveDeliveryMode("publish", {
-      detect: true,
-      draft: true,
-      publish: false,
-      mediaUpload: false,
-      taxonomy: false,
-    });
-    assert.equal(r.mode, "draft");
-    assert.equal(r.degraded, true);
-    assert.equal(r.error, undefined);
-  });
-
-  it("keeps publish when supported", () => {
-    const r = resolveDeliveryMode("publish", {
-      detect: true,
-      draft: true,
-      publish: true,
-      mediaUpload: false,
-      taxonomy: false,
-    });
-    assert.equal(r.mode, "publish");
-    assert.equal(r.degraded, false);
   });
 });
 

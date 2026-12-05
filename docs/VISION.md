@@ -16,4 +16,4 @@ CLI 提供统一工具入口，其安装包内的后台管理业务账本和连�
 - 创作端与发布端可分离，预留 SSH/WSL/容器等接入。平台会话留在发布端，远程连接不自动获得发布授权。
 - 基础预览与发布无需 AI 服务账户；审核是可选增强能力。无独立网页编辑平台、站内写作助手或首期 MCP。
 
-完整目标与阶段验收见 [产品书](PRODUCT_BOOK.md) 和 [ROADMAP](ROADMAP.md)。当前 v1.0.0 仍使用既有 HTTP/CLI、API/Worker 架构，现状见 [PRODUCT](PRODUCT.md) 和 [AGENT_SURFACE](AGENT_SURFACE.md)；目标命令和 UI 尚未落地。
+完整目标与阶段验收见 [产品书](PRODUCT_BOOK.md) 和 [ROADMAP](ROADMAP.md)。当前 CLI/扩展功能见 [PRODUCT](PRODUCT.md) 和 [AGENT_SURFACE](AGENT_SURFACE.md)。Linggo 自有账号、AI 审核、付费及远端传输仍是后续能力。

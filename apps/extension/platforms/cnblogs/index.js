@@ -1,3 +1,4 @@
+import { executionContext } from '../../local/context.js';
 /**
  * 博客园 BestEffort — clean-room rewrite of community control flow (no GPL source).
  *
@@ -18,6 +19,7 @@ import { deliveryLog } from "../shared/delivery-log.js";
 import { ensureTransportSpec } from "../shared/transport.js";
 import {
   probeCnblogsLogin,
+  probeCnblogsIdentity,
   probeCnblogsSession,
   probeCnblogsWriteGateWithTimeout,
 } from "./auth.js";
@@ -120,6 +122,8 @@ export const cnblogs = {
   },
 
   /** Deliver-time: cookie only (no sidebar nick / write-gate). */
+  async checkIdentity() { return probeCnblogsIdentity(); },
+
   async checkSession() {
     return probeCnblogsSession();
   },
@@ -140,6 +144,8 @@ export const cnblogs = {
       reason: plan.reason,
       error: plan.error,
     });
+
+    if (executionContext() && plan.degraded) throw new Error("发布凭证已变化，请重新准备发布意图");
 
     if (plan.error === "credential_invalid") {
       throw new Error(CNBLOGS_MSG_PAT_INVALID);

@@ -169,3 +169,4 @@ export async function formatNativePreviewHtml(bodyMarkdown: string): Promise<str
   const { markdown: withPlaceholders, fragments } = await extractAndRenderDiagrams(md);
   return injectDiagramFragments(mdToHtml(withPlaceholders), fragments);
 }
+export { contentImageSources, freezeMarkdownImages, safePreviewHtml, assertStaticContentHtml } from "./frozen-content.js";

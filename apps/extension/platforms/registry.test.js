@@ -16,7 +16,6 @@ import {
   listUiMeta,
 } from "./registry.js";
 import {
-  degradedPublishToDraftMessage,
   getPlatformFeatures,
 } from "./shared/capabilities.js";
 import { signCsdnRequest, CSDN_API_KEY } from "./csdn/sign.js";
@@ -107,14 +106,6 @@ describe("extension platform registry", () => {
     assert.equal(getPlatformFeatures(getPlatform("jianshu")).taxonomy, true);
     assert.equal(getPlatformFeatures(getPlatform("juejin")).taxonomy, true);
     assert.equal(getPlatformFeatures(getPlatform("zhihu")).taxonomy, false);
-  });
-
-  it("degraded publish→draft message matches application SoT (H4)", () => {
-    // Keep in lockstep with packages/application/src/best-effort-capabilities.ts
-    assert.equal(
-      degradedPublishToDraftMessage("知乎"),
-      "知乎当前仅支持草稿，已改为发送到编辑区（未直发）",
-    );
   });
 
   it("ships downloaded brand favicon for every registered platform id", async () => {

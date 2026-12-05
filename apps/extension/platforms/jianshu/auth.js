@@ -184,3 +184,13 @@ export async function assertJianshuSession() {
   }
   throw new Error(auth.error || "简书未登录");
 }
+
+/** Stable identity from the existing settings endpoint; never a notebook id or nickname. */
+export async function checkJianshuIdentity() {
+ const res=await fetch(JIANSHU_SETTINGS_URL,{credentials:'include',headers:{Accept:'application/json'},signal:AbortSignal.timeout(20000)});
+ const json=await res.json();if(!res.ok)return {ok:false,error:'简书身份读取失败'};
+ const data=json?.data;const avatar=String(data?.avatar||'');
+ const id=data?.id||data?.user_id||avatar.match(/\/users\/upload_avatars\/(\d+)\//)?.[1];
+ if(!id)return {ok:false,error:'无法核实简书账号 ID'};
+ return {ok:true,id:String(id),name:String(data?.nickname||id)};
+}

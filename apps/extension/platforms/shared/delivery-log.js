@@ -2,7 +2,7 @@
  * Delivery observability — stage timeline for claim → deliver → complete.
  *
  * - Ring buffer in chrome.storage.local (survives brief SW sleep)
- * - Best-effort flush to Linggo `POST /api/extension/delivery-log` → data/extension-delivery.log
+ * - Local diagnostic ring; execution evidence uses the authenticated bridge journal
  * - Never log PAT / Authorization / cookie values
  */
 
@@ -97,35 +97,7 @@ export async function deliveryLog(stage, fields = {}) {
     }
   }
 
-  void flushDeliveryLogEntries([entry]);
   return entry;
-}
-
-/**
- * @param {object[]} entries
- * @param {{ apiBase?: string }} [opts]
- */
-export async function flushDeliveryLogEntries(entries, opts = {}) {
-  if (!entries?.length) return false;
-  try {
-    let base = opts.apiBase;
-    if (!base && typeof chrome !== "undefined" && chrome.storage?.local) {
-      const bag = await chrome.storage.local.get(["apiBase"]);
-      base = bag.apiBase;
-    }
-    base = String(base || "http://127.0.0.1:3000").replace(/\/$/, "");
-    const res = await fetch(`${base}/api/extension/delivery-log`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        source: "extension",
-        entries,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
 }
 
 /** @returns {Promise<object[]>} */

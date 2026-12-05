@@ -114,6 +114,11 @@ export const csdn = {
   },
 
   /** Deliver-time: cookies only (skip signed getBaseInfo). */
+  async checkIdentity() {
+    const api=await probeBaseInfo();
+    if(!api?.loginId)return {ok:false,error:'无法核实 CSDN 账号，请登录后重试'};
+    return {ok:true,id:api.loginId,name:api.nickname||api.loginId};
+  },
   async checkSession() {
     const userNick = await cookieValue({
       urls: ["https://www.csdn.net/", "https://blog.csdn.net/", "https://editor.csdn.net/"],

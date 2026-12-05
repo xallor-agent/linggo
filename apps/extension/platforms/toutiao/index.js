@@ -10,7 +10,7 @@
 
 import { assertDeliverSession } from "../shared/deliver-session.js";
 import { ensureTransportSpec } from "../shared/transport.js";
-import { checkToutiaoAuth } from "./auth.js";
+import { checkToutiaoAuth, checkToutiaoIdentity } from "./auth.js";
 import {
   TOUTIAO_MANAGE_URL,
   TOUTIAO_MSG_DNR_MISSING,
@@ -51,6 +51,8 @@ export const toutiao = {
     }
     return checkToutiaoAuth();
   },
+
+  async checkIdentity() { return checkToutiaoIdentity(); },
 
   async checkSession() {
     const dnrOk = await ensureTransportSpec("toutiao");

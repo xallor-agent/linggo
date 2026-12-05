@@ -1,41 +1,44 @@
-# 本机日用：插件 + 本地 Agent
+# 本机使用
 
-先在仓库根执行 `pnpm install --frozen-lockfile`、`pnpm build`，再运行 `pnpm dev`。
-API 默认 `http://127.0.0.1:3000`，Worker 只处理 Official；浏览器加载 [扩展](../apps/extension/README.md) 处理 BestEffort。
+## 安装与连接
 
-## Agent 编辑与发布
+发行包包含 Node 运行时和依赖，用户不需要自行安装 Node/pnpm。按扩展设置页的发行命令安装 CLI 与共享 Skill，回填一次性配对码。安装流程不要求选择 Agent。
 
-以下为 PowerShell 示例；Agent 也可用任何 HTTP 客户端。发布操作须获得用户指令。
+源码开发使用 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm cli setup --json`。若已有 CLI，运行 `linggo connect --json` 恢复后台并获取配对码。已配对扩展自动认证，不需要反复输入新码。
 
-```powershell
-$api = 'http://127.0.0.1:3000'
-$project = Invoke-RestMethod "$api/api/projects" -Method Post -ContentType 'application/json' -Body '{"name":"My notes"}'
-$content = Invoke-RestMethod "$api/api/contents" -Method Post -ContentType 'application/json' -Body (@{projectId=$project.id;title='First note';bodyMarkdown='# Hello'} | ConvertTo-Json)
-Invoke-RestMethod "$api/api/contents/$($content.id)" -Method Patch -ContentType 'application/json' -Body '{"bodyMarkdown":"# Updated by local Agent"}'
-Invoke-RestMethod "$api/api/contents/$($content.id)"
+`linggo doctor --json` 查看连接；`linggo bridge stop --json` 停止空闲后台。默认本地数据在 `~/.linggo`，`LINGGO_HOME` 可指定独立数据目录；WS 默认 `127.0.0.1:17373`，`LINGGO_WS_PORT` 可改端口，扩展设置也要对应修改。
 
-# 明确选择草稿模式；现有默认值是 publish，升级保留原设置
-Invoke-RestMethod "$api/api/settings" -Method Put -ContentType 'application/json' -Body '{"bestEffortDelivery":"draft"}'
-# 收到用户发布指令后执行；扩展将认领此任务
-Invoke-RestMethod "$api/api/contents/$($content.id)/publish" -Method Post -ContentType 'application/json' -Body '{"platforms":["zhihu"]}'
-Invoke-RestMethod "$api/api/jobs"
-```
-
-`/publish` 会保存/审核并入队，不是只预览。若要审核指定版本，用 `GET /api/docs/:id` 获取版本，再调用 `POST /api/docs/:id/review`。设置、预览、taxonomy、任务重试见 [AGENT_SURFACE](AGENT_SURFACE.md)。
-
-## 本地 Markdown
+## 准备内容
 
 ```bash
-pnpm cli project create Notes
-pnpm cli content import --project Notes --file fixtures/sample-note.md
-pnpm cli content list
-pnpm cli list-jobs
+linggo preview article.md --platform csdn --request-id article-preview-1 --json
+linggo preview list --json
+linggo preview show PREVIEW_ID --json
 ```
 
-重复 content import 会跳过同项目已有路径，不会覆盖正文；后续编辑应 PATCH 保存。
-CLI 尚无通用 save 命令，编辑使用 HTTP。API/CLI/Worker 须共用同一数据库；`pnpm dev` 已将路径指向仓库 data/linggo.db。
+正文和图片会冻结成不可变产物。图片默认只能来自文章目录；需要其他目录时显式提供 `--asset-root`。源文件修改后重新预览，不会悄悄覆盖旧版本。远程图片也会取回并冻结，不允许本机/内网 URL。
 
-## 配置
+## 确认与投递
 
-`.env.example` 是环境变量参考，不会自动加载。使用 PowerShell `$env:NAME='value'` 或 shell 导出变量后启动；改配置需重启。
-保持公众号 dry-run，直到准备好真实账号验收。用 `pnpm e2e:stub` 验证本地模拟，不代表真实平台投递。
+```bash
+linggo platforms --json
+linggo publish PREVIEW_ID --account ACCOUNT_REF --mode draft --request-id article-draft-1 --json
+linggo status JOB_ID --json
+```
+
+在扩展完整预览页核对并点击确认。CLI 不能代替用户确认。分类/文集等发布参数可在预览页填写，也可通过 `--input params.json` 提供 `taxonomy` 对象。
+
+`submitted` 是平台受理，不能当已公开；`outcome_unknown` 表示需要到平台核实最后操作。任务保存阶段证据和已知外部 ID。
+
+## 失败恢复
+
+响应丢失先 `linggo request status ORIGINAL_ID --json`，重放必须使用原 request ID 和原输入。
+
+```bash
+linggo cancel JOB_ID --json
+linggo retry JOB_ID --json
+```
+
+取消已执行任务不能撤回平台请求。重试创建新的待确认任务，不会自动再次发布；未知结果只有用户已核实并明确接受重复风险时才使用 `--acknowledge-unknown`。回执上报可重传，平台写不自动重传。
+
+备份时先停止空闲后台，再备份完整 LINGGO_HOME。旧 v1.0 数据目录不自动迁移或删除，旧任务不会自动执行；需要的文章从源文件重新提交。

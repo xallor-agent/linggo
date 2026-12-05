@@ -20,3 +20,5 @@ export {
   resolveExtensionDeliveryLogPath,
   type ExtensionDeliveryLogEntry,
 } from "./extension-delivery-log.js";
+
+export { LocalService, collectContent } from './local/index.js';

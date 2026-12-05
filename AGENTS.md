@@ -2,9 +2,9 @@
 
 ## 产品主线（v1.0.0）
 
-插件 + 本地 Agent 编辑。网页编辑平台已移除；不要重新引入 React/Vite 工作台。HTTP/CLI 经 Application 保存正文和发布状态，扩展负责浏览器会话和投递。
+插件 + 本地 Agent 编辑。网页编辑平台已移除；不要重新引入 React/Vite 工作台。CLI 经 Application LocalService 保存正文和发布状态，扩展负责浏览器会话和投递。
 
-修改共享包后自行 rebuild；已有 API/Worker 在运行时重启它们，扩展改动后跑测试并提醒重新加载。导入路径/跨项目移动与失败处理契约继续保留。
+修改共享包后自行 rebuild；已有 CLI 后台在运行时安全停止并重启，扩展改动后跑测试并提醒重新加载。导入路径/跨项目移动与失败处理契约继续保留。
 
 ## Clean-room / 社区借鉴：用思路，禁止另起炉灶
 
@@ -57,8 +57,8 @@
 | 改动范围 | 必须做的收尾 |
 |----------|----------------|
 | `packages/formatter` | `pnpm --filter @linggo/formatter build`（及必要 test） |
-| `packages/application` / `domain` / `db` / `queue` 等被 API/Worker 加载的包 | 对应 `pnpm --filter <pkg> build` |
-| 上述任一 + 本地 `pnpm dev` / API `:3000` 在跑 | **重启 API**（停掉占用 3000 的进程，再 `pnpm dev:api` 或仓库约定的 `pnpm dev`） |
+| `packages/application` / `domain` / `db` / `queue` 等被 CLI 后台加载的包 | 对应 `pnpm --filter <pkg> build` |
+| 上述任一 + 本地 CLI 后台在跑 | 确认无执行任务后运行 `pnpm cli bridge stop`，再 `pnpm cli connect` |
 | `apps/extension` | 跑 `pnpm --filter @linggo/extension test`；提醒用户在 `chrome://extensions` **重新加载**扩展（扩展无本机 rebuild 热更）；若本轮同时改了 API/formatter，仍须先完成上表 rebuild+API 重启 |
 
 ## 扩展平台管理（Agent）
@@ -70,7 +70,7 @@
 
 ### 自检
 
-若用户接下来要在知乎/任务查询接口验证，问自己：当前 3000 进程是否已加载**本轮**的 dist？若不确定，先重启再回答「可以验」。
+若用户接下来要在知乎/任务查询接口验证，问自己：当前 CLI 后台进程是否已加载**本轮**的 dist？若不确定，先重启再回答「可以验」。
 
 ## BestEffort：扩展是状态 SoT；禁假绿测例（2026-08）
 

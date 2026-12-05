@@ -1,3 +1,4 @@
+import { executionContext } from '../../local/context.js';
 /**
  * Shared deliver prelude: MediaProvider materialize + warnings pack.
  * Adapters with mediaProviderId should call prepareDeliverMedia — do not re-inline applyMediaProvider.
@@ -11,7 +12,9 @@ import { applyMediaProvider } from "../media/apply.js";
  * @returns {Promise<{ markdown?: string, html?: string, warnings: string[] }>}
  */
 export async function prepareDeliverMedia(adapter, input) {
-  return applyMediaProvider(adapter?.mediaProviderId, input);
+  const result = await applyMediaProvider(adapter?.mediaProviderId, input);
+  if (executionContext() && result.warnings?.length) throw new Error("素材上传未完成：" + result.warnings.join("；"));
+  return result;
 }
 
 /**

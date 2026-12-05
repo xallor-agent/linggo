@@ -2,7 +2,7 @@
 
 版本：设计稿 0.3 · 2026-12-05
 
-**本文定义后续目标，尚未实现。** 命令、状态、配对协议与付费审核是设计合同；当前 v1.0.0 能力见 [PRODUCT](PRODUCT.md)，现有接口见 [AGENT_SURFACE](AGENT_SURFACE.md)。
+**本文为完整目标设计。** 本地核心流程正在按分阶段合同交付；当前实现与未交付项以 [PRODUCT](PRODUCT.md) 为准，实际命令见 [AGENT_SURFACE](AGENT_SURFACE.md)。Linggo 自有账号、AI 审核与收费明确留待后续开发。
 
 ## 1. 产品承诺与范围
 
@@ -608,4 +608,4 @@ profile 显式选 destinationId、transport 和认证引用；失败不自动改
 - [Chrome 消息机制](https://developer.chrome.com/docs/extensions/develop/concepts/messaging)、[Popup](https://developer.chrome.com/docs/extensions/develop/ui/add-popup)、[Options 页面](https://developer.chrome.com/docs/extensions/develop/ui/options-page)、[网络请求](https://developer.chrome.com/docs/extensions/develop/concepts/network-requests)：通信、UI 与权限。
 - [Chrome 远程代码约束](https://developer.chrome.com/docs/extensions/develop/migrate/remote-hosted-code)：扩展可执行代码分发。
 - [OpenSSH](https://man.openbsd.org/ssh)、[WSL 网络](https://learn.microsoft.com/en-us/windows/wsl/networking)：远程/隔离环境连接机制。
-- 当前源码：[CLI](../apps/cli/src/index.ts)、[API](../apps/api/src/index.ts)、[发布用例](../packages/application/src/publish-from-library.ts)、[Formatter](../packages/formatter/src/index.ts)、[扩展契约](../apps/extension/platforms/types.js)、[发布运行时](../apps/extension/platforms/shared/publish-runtime.js)、[防重实现](../apps/extension/platforms/shared/delivery-guard.js)、[Official publisher](../packages/publisher/src/index.ts)。
+- 当前源码：[CLI](../apps/cli/src/index.ts)、[v1.0 API（历史）](https://github.com/xallor-agent/linggo/blob/v1.0.0/apps/api/src/index.ts)、[发布用例](../packages/application/src/publish-from-library.ts)、[Formatter](../packages/formatter/src/index.ts)、[扩展契约](../apps/extension/platforms/types.js)、[发布运行时](https://github.com/xallor-agent/linggo/blob/v1.0.0/apps/extension/platforms/shared/publish-runtime.js)、[防重实现](https://github.com/xallor-agent/linggo/blob/v1.0.0/apps/extension/platforms/shared/delivery-guard.js)、[Official publisher](../packages/publisher/src/index.ts)。

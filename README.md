@@ -1,46 +1,53 @@
 # Linggo · 灵构
 
-**浏览器插件 + 本地 Agent 编辑**的多平台内容发布工具。
+**CLI + Skill + 浏览器扩展**，把本地 Agent 创作的 Markdown 送到平台预览、确认和投递。
 
-用 Codex、Cursor、OpenClaw 等本地 Agent 写作、改稿，通过 HTTP API 保存内容和创建发布任务；Linggo 扩展在本机浏览器中使用登录态完成多平台投递。v1.0.0 已移除独立网页编辑平台。
+## 使用流程
+
+1. 安装/加载浏览器扩展，在 Popup 查看安装引导。
+2. 在浏览器所在 Windows 电脑执行发行版安装命令，安装用户级 CLI 和共享 `~/.agents/skills/linggo/`。
+3. 在扩展输入 CLI 给出的一次性配对码。
+4. Agent 调用 CLI 提交文章，扩展打开完整平台预览。
+5. 核对平台、账号、草稿/公开模式后，在预览页确认。
+6. CLI 和扩展查询同一任务账本；失败不自动再次发布。
+
+Linggo 自有账号、订阅、付费和 AI 审核留待后续开发，本版没有相应占位登录或收费入口。发布平台的登录态仍由浏览器扩展读取。
 
 ```text
-本地 Markdown / Agent
-        ↓ CLI 导入 / HTTP 创建、读取、修改
-本机 API → Application → SQLite（内容版本、审核、任务、回执）
-        ↓                          ↓
-浏览器扩展（BestEffort）     Worker（Official）
-        ↓                          ↓
-                 平台草稿 / 公开发布
+Agent + Skill → CLI → 本地后台 / SQLite / Formatter
+                           ↕ 已配对 WebSocket
+                      浏览器扩展 → 目标平台
 ```
 
-## 快速开始
+## 开发启动
 
-需要 Node.js 22.13+、pnpm 9.15.0、Chrome 或 Edge。
+需要 Node.js 22.13+ 和 pnpm 9.15.0：
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-pnpm dev
+pnpm cli setup --json
 ```
 
-API：`http://127.0.0.1:3000`。在浏览器扩展管理页启用开发者模式，加载 `apps/extension`，打开侧边栏并登录目标平台。详见 [扩展安装](apps/extension/README.md)。
+Chrome/Edge 的扩展管理页面加载 `apps/extension`，将 setup 返回的 code 填入设置页。开发者模式加载不等于浏览器商店上架。终端会启动隐藏后台，不需要单独开 API/Worker。
 
-本地 Agent 通过 [HTTP + CLI 契约](docs/AGENT_SURFACE.md) 编辑与发布；可直接使用 [本机日用流程](docs/DAILY_USE.md)。不绑定某一种 Agent。
+```bash
+pnpm cli preview fixtures/sample-note.md --platform csdn --json
+pnpm cli platforms --json
+pnpm cli publish PREVIEW_ID --account ACCOUNT_REF --mode draft --json
+pnpm cli status JOB_ID --json
+```
 
-## 能力边界
+上面的 publish 仅创建待确认任务，用户必须在扩展中确认。用户级发行包安装后直接使用 `linggo` 替代 `pnpm cli`。
 
-- 已有：Markdown 导入、项目/内容 CRUD、版本与审核、发布队列、扩展认领与回执。
-- 知乎、CSDN、掘金、博客园、头条已有草稿/直发适配；简书仅草稿，小红书仅登录检测。限制见 [PRODUCT](docs/PRODUCT.md)。
-- 公众号 Official 路径默认 dry-run；真实账号端到端验收仍待完成。
-- MCP、定时配额、完整统计和多租户计费尚未交付。
-- `simulated` 仅表示本地模拟；`drafted` 才是平台草稿，`published` 表示公开。BestEffort 当前默认直发，使用前通过 API 明确设置 `draft` 或 `publish`。
-- BestEffort 失败不自动重发；查看错误并按需调用重试接口。
+## 当前边界
 
-本机 API 尚无鉴权，默认仅监听回环地址。配置通过进程环境变量传入（`.env.example` 是变量清单，启动脚本不会自动加载 `.env`）。
+- 已有浏览器适配：知乎、CSDN、掘金、博客园、简书、头条；具体草稿/公开能力和凭证条件以扩展检测为准。稳定账号身份无法核实时停止执行。
+- 小红书仅预览/登录检测，未接通发布；公众号当前仅提供平台预览，新运行时未开放 Official 投递。没有把旧 dry-run 当成真实成功。
+- 本轮自动验证包括模拟平台回执和隔离浏览器 UI；真实平台账号投递需要按平台验收。
+- Windows x64 本地安装是发行包首个支持环境；远程 SSH/WSL/容器传输和其他系统安装未交付。
+- 图片支持 PNG/JPEG/GIF/WebP；图表本地渲染需要 Chrome/Edge，Graphviz 需要本机 dot。渲染失败明确报错，不自动上传图表到第三方。
 
-[产品书：CLI + Skill + 扩展（目标设计）](docs/PRODUCT_BOOK.md) · [产品方向](docs/VISION.md) · [当前产品边界](docs/PRODUCT.md) · [当前 Agent 接口](docs/AGENT_SURFACE.md) · [路线图](docs/ROADMAP.md) · [变更记录](CHANGELOG.md)
-
-[产品设计对抗性评审](docs/PRODUCT_REVIEW.md)记录架构与扩展交互建议的取舍。
+[操作指南](docs/DAILY_USE.md) · [CLI 合同](docs/AGENT_SURFACE.md) · [当前能力](docs/PRODUCT.md) · [目标产品书](docs/PRODUCT_BOOK.md) · [设计评审](docs/PRODUCT_REVIEW.md) · [变更记录](CHANGELOG.md)
 
 MIT，见 [LICENSE](LICENSE)。

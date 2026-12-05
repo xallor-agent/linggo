@@ -461,3 +461,11 @@ export async function probeCnblogsWriteGateWithTimeout(opts = {}) {
     throw err;
   }
 }
+
+/** Read-only stable account for confirmed local publishing; no write probe or api/user. */
+export async function probeCnblogsIdentity() {
+ const session=await probeLoginCookies();if(!session)return {ok:false,error:'博客园未登录'};
+ const account=await probeAccountUserInfo();
+ if(!account?.blogApp)return {ok:false,error:'无法核实博客园账号标识，请打开平台后重试'};
+ return {ok:true,id:account.blogApp,name:account.displayName||account.blogApp};
+}

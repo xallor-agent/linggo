@@ -1,12 +1,9 @@
-# 本地 Agent 与编辑器
+# Agent 与编辑器
 
-| 组件 | 职责 |
-|------|------|
-| Linggo 扩展 | 登录状态、平台适配、任务投递 |
-| 本地 API / CLI | 内容持久化、审核、队列、回执 |
-| Codex / Cursor / OpenClaw | 用户选用的本地 Agent：写作、编辑、调用 HTTP/CLI |
-| Obsidian / Markdown 编辑器 | 可选文件创作入口 |
+Linggo 的用户级 CLI 是统一入口，共享 Skill 位于 `~/.agents/skills/linggo/`。支持该共享路径的 Agent 可以使用同一份操作指南，不要求在安装时选择 Agent。
 
-Agent 编辑完成后，通过 `PATCH /api/contents/:id` 保存正文。文件首次导入可用 CLI，重复导入不会覆盖库内正文；不要把聊天记录当已保存内容。
+用户继续在已有编辑器、Markdown 文件或 Agent 中写作。调用 CLI 提交后生成不可变平台预览；修改原文件后再生成新预览。发布使用明确账号和模式，并在扩展中确认。
 
-当前没有 Linggo MCP 服务。使用现有 [HTTP + CLI](AGENT_SURFACE.md)，无需为某个模型或编辑器重建发布逻辑。
+本版没有 MCP、Linggo 自有账户或 AI 审核。跨设备、SSH/WSL 的连接仍是后续设计；不要把当前本机 IPC/WS 端口直接暴露到网络。
+
+命令见 [AGENT_SURFACE](AGENT_SURFACE.md)，本机流程见 [DAILY_USE](DAILY_USE.md)。

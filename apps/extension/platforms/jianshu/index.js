@@ -8,7 +8,7 @@
  */
 
 import { assertDeliverSession } from "../shared/deliver-session.js";
-import { assertJianshuSession, checkJianshuAuth } from "./auth.js";
+import { assertJianshuSession, checkJianshuAuth, checkJianshuIdentity } from "./auth.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
 export const jianshu = {
@@ -31,6 +31,8 @@ export const jianshu = {
   },
 
   /** Fail-closed session gate — does not reuse sidebar UI optimism. */
+  async checkIdentity() { return checkJianshuIdentity(); },
+
   async checkSession() {
     return assertJianshuSession();
   },

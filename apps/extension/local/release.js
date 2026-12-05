@@ -1,0 +1,3 @@
+// Generated from the verified release artifacts; regenerate when rebuilding.
+export const RELEASE_URL = "https://github.com/xallor-agent/linggo/releases/tag/v1.1.0";
+export const WINDOWS_INSTALL_COMMAND = "& { $p=Join-Path $env:TEMP 'linggo-install-1.1.0.ps1'; Invoke-WebRequest -UseBasicParsing 'https://github.com/xallor-agent/linggo/releases/download/v1.1.0/install-linggo.ps1' -OutFile $p; if ((Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant() -ne '26e005f97dd75ad0b7cf5dc70cd42b1a83f4b59a382d0e943ecc64cbe4ab782a') { throw 'Linggo installer verification failed' }; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $p }";

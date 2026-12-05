@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
 import {
   extractAndRenderDiagrams,
   injectDiagramFragments,
@@ -100,12 +101,22 @@ describe("mermaid → image", () => {
 
   it("replaces graphviz fence with png when renderer available", async () => {
     const md = ["```dot", "digraph G { a -> b }", "```"].join("\n");
-    const out = await renderDiagramsInline(md);
-    if (out.includes("```dot")) {
-      assert.equal(markdownHasGraphviz(out), true);
+    if(spawnSync('dot',['-V']).error) {
+      await assert.rejects(renderDiagramsInline(md),/Install Graphviz/);
       return;
     }
+    const out = await renderDiagramsInline(md);
     assert.match(out, /data:image\/png;base64,/);
     assert.match(out, /data-rawwidth="/);
   });
+});
+
+it('local diagram failures never upload definitions to a remote renderer', async () => {
+  const originalFetch=globalThis.fetch;let calls=0;
+  globalThis.fetch=async()=>{calls++;throw new Error('Network must not be used');};
+  try {
+    await assert.rejects(extractAndRenderDiagrams('```mermaid\nthis is not a valid diagram\n```'));
+    await assert.rejects(extractAndRenderDiagrams('```dot\nnot valid dot syntax\n```'));
+    assert.equal(calls,0,'a local rendering failure must not disclose article content remotely');
+  } finally {globalThis.fetch=originalFetch;}
 });

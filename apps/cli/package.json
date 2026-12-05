@@ -1,21 +1,23 @@
 {
   "name": "@linggo/cli",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "start": "tsx src/index.ts",
-    "test": "node -e \"process.exit(0)\""
+    "start": "node dist/index.js",
+    "test": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {
     "@linggo/application": "workspace:*",
-    "@linggo/core": "workspace:*",
-    "@linggo/db": "workspace:*",
-    "@linggo/ingest": "workspace:*"
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "@types/ws": "^8.18.1"
+  },
+  "bin": {
+    "linggo": "./dist/index.js"
   }
 }

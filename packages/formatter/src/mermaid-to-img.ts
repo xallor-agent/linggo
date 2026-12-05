@@ -3,8 +3,8 @@
  *
  * - Browser preview: inline SVG (vector, crisp; avoids broken <img data:svg> / canvas failures)
  * - Node publish/claim: PNG data-URI (知乎图床 / Draft 对 SVG 不稳)
- *   via system Chrome + mermaid ESM (puppeteer-core), Kroki fallback
- * - Graphviz: local `dot -Tpng` → Kroki PNG (Node); Kroki in browser
+ *   via system Chrome + mermaid ESM (puppeteer-core); failures stay local
+ * - Graphviz: local `dot -Tpng` only; no remote rendering fallback
  */
 
 const MERMAID_FENCE_RE = /```mermaid\s*\r?\n([\s\S]*?)```/gi;
@@ -259,6 +259,14 @@ async function renderMermaidPngWithPuppeteer(
   });
   try {
     const page = await browser.newPage();
+    await page.setRequestInterception(true);
+    const moduleRoot=pathToFileURL(path.dirname(mermaidEsm)+path.sep).href;
+    const rendererUrl=pathToFileURL(htmlPath).href;
+    page.on("request",request=>{
+      const url=request.url();
+      if(url===rendererUrl||url.startsWith(moduleRoot)||url.startsWith('data:')||url==='about:blank')void request.continue();
+      else void request.abort();
+    });
     await page.goto(pathToFileURL(htmlPath).href, {
       waitUntil: "networkidle0",
       timeout: 60_000,
@@ -301,29 +309,6 @@ async function renderMermaidPngWithPuppeteer(
   }
 }
 
-async function renderViaKrokiPng(
-  diagramType: "mermaid" | "graphviz",
-  definition: string,
-): Promise<{ dataUri: string; width: number; height: number }> {
-  const body =
-    diagramType === "mermaid" ? normalizeMermaidDefinition(definition) : definition.trim();
-  const res = await fetch(`https://kroki.io/${diagramType}/png`, {
-    method: "POST",
-    headers: { "Content-Type": "text/plain" },
-    body,
-  });
-  if (!res.ok) {
-    const t = await res.text().catch(() => "");
-    throw new Error(`kroki ${res.status}: ${t.slice(0, 120)}`);
-  }
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.length < 8 || buf[0] !== 0x89) throw new Error("kroki returned non-png");
-  const size = pngSizeFromBytes(buf) ?? { width: 800, height: 400 };
-  const width = Math.max(TARGET_DISPLAY_WIDTH, size.width);
-  const height = Math.max(1, Math.round((width / size.width) * size.height));
-  return { dataUri: pngBytesToDataUri(buf), width, height };
-}
-
 async function renderOneMermaid(definition: string, index: number): Promise<DiagramFragment> {
   const alt = "";
   if (!isNodeRuntime()) {
@@ -337,20 +322,12 @@ async function renderOneMermaid(definition: string, index: number): Promise<Diag
       height: size.height,
     };
   }
-  const errors: string[] = [];
   try {
     const png = await renderMermaidPngWithPuppeteer(definition);
     return { kind: "png", alt, ...png };
   } catch (e) {
-    errors.push(e instanceof Error ? e.message : String(e));
+    throw new Error(`Local Mermaid render failed. Install Chrome or set LINGGO_CHROME_PATH; check diagram syntax. ${e instanceof Error ? e.message : String(e)}`);
   }
-  try {
-    const png = await renderViaKrokiPng("mermaid", definition);
-    return { kind: "png", alt, ...png };
-  } catch (e) {
-    errors.push(e instanceof Error ? e.message : String(e));
-  }
-  throw new Error(`mermaid render failed: ${errors.join(" | ")}`);
 }
 
 async function renderGraphvizWithDot(
@@ -383,22 +360,12 @@ async function renderGraphvizWithDot(
 
 async function renderOneGraphviz(definition: string): Promise<DiagramFragment> {
   const alt = "";
-  const errors: string[] = [];
-  if (isNodeRuntime()) {
-    try {
-      const png = await renderGraphvizWithDot(definition);
-      return { kind: "png", alt, ...png };
-    } catch (e) {
-      errors.push(e instanceof Error ? e.message : String(e));
-    }
-  }
   try {
-    const png = await renderViaKrokiPng("graphviz", definition);
+    const png = await renderGraphvizWithDot(definition);
     return { kind: "png", alt, ...png };
   } catch (e) {
-    errors.push(e instanceof Error ? e.message : String(e));
+    throw new Error(`Local Graphviz render failed. Install Graphviz (dot) and check diagram syntax. ${e instanceof Error ? e.message : String(e)}`);
   }
-  throw new Error(`graphviz render failed: ${errors.join(" | ")}`);
 }
 
 type FenceHit = {

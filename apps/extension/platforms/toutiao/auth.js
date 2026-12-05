@@ -114,3 +114,11 @@ export async function checkToutiaoAuth() {
     return interpretToutiaoMediaInfoResponse({ status: 0, json: null, networkError: true });
   }
 }
+
+export async function checkToutiaoIdentity() {
+ const res=await fetch(TOUTIAO_MEDIA_INFO_URL,{credentials:'include',headers:{Accept:'application/json'},signal:AbortSignal.timeout(20000)});
+ const json=await res.json();const user=json?.data?.user||json?.user;
+ const id=user?.id||user?.user_id||user?.media_id;
+ if(!res.ok||!id)return {ok:false,error:'无法核实头条号账号 ID'};
+ return {ok:true,id:String(id),name:String(user.screen_name||user.name||user.media_name||id)};
+}

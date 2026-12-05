@@ -1,12 +1,11 @@
-# 本机部署
+# 本机部署与数据
 
-1. 安装 Node.js 22.13+ 和 pnpm 9.15.0。
-2. 克隆仓库，执行 `pnpm install --frozen-lockfile` 和 `pnpm build`。
-3. 在进程环境中设置需要的变量（见 `.env.example`，不会自动加载）。
-4. `pnpm dev` 启动 API 与 Official Worker；加载浏览器扩展。
-5. 按 [DAILY_USE](DAILY_USE.md) 用本地 Agent 编辑和投递。
+本版部署单个用户级 CLI 包及浏览器扩展，Skill 同包安装。没有独立 Web/API/Worker 或 Docker 服务启动流程。
 
-可选 Docker：`docker compose -f deploy/docker-compose.yml up --build`，API 端口仅发布到宿主回环地址；扩展仍在宿主浏览器运行。本轮未验证 Docker 镜像构建。
+开发：`pnpm install --frozen-lockfile` → `pnpm build` → `pnpm cli setup --json`，浏览器加载 `apps/extension` 并配对。
 
-停服务后备份数据库、素材目录和 outbox；存在 WAL 时一并保留或使用 SQLite backup。凭证单独保管。
-API 尚无鉴权，不要直接暴露公网。平台支持边界见 [PRODUCT](PRODUCT.md)。
+发行：扩展设置页提供固定发行版的 Windows x64 安装指引；安装器验证摘要、签名及分阶段复制的文件，部署到当前用户目录，不要求管理员权限。旧版本和用户自定义 Skill 不静默覆盖。
+
+数据默认 `~/.linggo/local.db`、`assets/`；配对凭据和 IPC 凭据只存本机。`LINGGO_HOME` 可隔离测试环境；`LINGGO_SKILL_HOME` 仅供测试/自定义技能根路径，默认用户 `.agents/skills`。备份整个数据目录，先停止后台以获得一致副本。
+
+仅监听回环地址，不能把端口转发到公网作为远程服务。远端传输适配尚未交付。旧 v1.0 数据不会被新后台自动重放、清理或迁移。
