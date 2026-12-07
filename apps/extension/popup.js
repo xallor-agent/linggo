@@ -157,13 +157,14 @@ function renderPlatforms(states) {
 }
 
 
-async function refreshBridge(){const s=await send('status');bridgeConnected=s.connected;$('bridgeDot').className='status-dot '+(s.connected?'ok':'bad');$('bridgeTitle').textContent=s.connected?'已连接 Linggo':'未连接 Linggo';$('bridgeMeta').textContent='本机连接 · v'+s.version;$('claimBtn').textContent=s.connected?'刷新任务':'重试连接';$('offlineInstall').hidden=s.connected;
-if(s.connected){await wechatSettings.refresh();if(!$('settingsPanel').classList.contains('open')){const cfg=await rpc('config.get');$('autoPreview').checked=cfg.previewAutoShow;$('autoPreview').dataset.revision=cfg.revision;}await recent();}}
+async function refreshBridge(){const s=await send('status');bridgeConnected=s.connected;$('bridgeDot').className='status-dot '+(s.connected?'ok':'bad');$('bridgeTitle').textContent=s.connected?'已连接 Linggo':'未连接 Linggo';$('bridgeMeta').textContent='本机连接 · v'+s.version;$('offlineInstall').hidden=s.connected;
+if(s.connected){if(platformMeta.some(p=>p.id==='wechat_oa'))await wechatSettings.refresh();await recent();}}
+
 const taskLabels={ready:'等待执行',executing:'正在投递',drafted:'已保存草稿',published:'已发布',submitted:'平台审核中',completed:'操作完成',failed:'操作失败',outcome_unknown:'需核实结果',cancelled:'已取消',simulated:'本地模拟'};
 let recentSignature='';
 function textNode(tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;}
 async function recent(){
- const previewsResult=await rpc('preview.list');const previews=previewsResult.previews||previewsResult;const {jobs}=await rpc('jobs.list');
+ const previewsResult=await rpc('preview.list');const enabled=new Set(platformMeta.map(p=>p.id));const previews=(previewsResult.previews||previewsResult).filter(p=>enabled.has(p.platform));const {jobs:allJobs}=await rpc('jobs.list');const jobs=allJobs.filter(j=>enabled.has(j.platform));
  const signature=JSON.stringify([previews.map(p=>p.id||p.previewId),jobs.map(j=>[j.id,j.status,j.updatedAt,j.intentHash])]);if(signature===recentSignature)return;recentSignature=signature;
  $('pendingItems').replaceChildren();
  // Keep every actionable intent, including conflicting draft and publish requests.
@@ -188,16 +189,40 @@ async function recent(){
  for(const job of jobs.filter(j=>j.action&&!['awaiting_confirmation','ready','executing'].includes(j.status)).slice(0,5)){const row=textNode('div','','pending-item');row.append(textNode('div',job.actionLabel+' · '+job.title,'pending-title'),textNode('div',taskLabels[job.status]||'待处理','pending-meta'));$('recentItems').append(row);}
  $('recentSection').hidden=!$('recentItems').childElementCount;
 }
-async function refreshPlatforms(){platformMeta=await send('platform-meta');renderPlatforms(Object.fromEntries(platformMeta.map(p=>[p.id,{kind:'checking'}])));await Promise.all(platformMeta.map(async p=>{try{platformStates[p.id]=await send('platform-state',{platformId:p.id});}catch(e){platformStates[p.id]={kind:'need_setup',detail:'检测失败',error:e.message,actionUrl:p.loginUrl,actionLabel:'打开平台'};}renderPlatforms();}));if(bridgeConnected)await send('sync-accounts');}
+async function refreshPlatforms(){platformMeta=await send('platform-meta');recentSignature='';renderPlatforms(Object.fromEntries(platformMeta.map(p=>[p.id,{kind:'checking'}])));await Promise.all(platformMeta.map(async p=>{try{platformStates[p.id]=await send('platform-state',{platformId:p.id});}catch(e){platformStates[p.id]={kind:'need_setup',detail:'检测失败',error:e.message,actionUrl:p.loginUrl,actionLabel:'打开平台'};}renderPlatforms();}));if(bridgeConnected)await send('sync-accounts');}
 function openInstall(){const win=/Windows/i.test(navigator.userAgent);$('installHint').textContent=win?'Windows x64：复制命令到 PowerShell 执行，安装 CLI 和共享 Skill 后自动连接。':'当前自动安装支持 Windows x64；其他系统请查看源码安装说明。';$('installCommand').textContent=win?WINDOWS_INSTALL_COMMAND:'请查看源码安装说明';$('copyInstall').hidden=!win;$('releaseLink').href=RELEASE_URL;$('installDialog').classList.add('open');$('installDialog').setAttribute('aria-hidden','false');}
-$('installBtn').onclick=openInstall;$('installOfflineBtn').onclick=openInstall;$('closeInstall').onclick=()=>{$('installDialog').classList.remove('open');$('installDialog').setAttribute('aria-hidden','true');};
+$('installBtn').onclick=()=>{if(savingSettings)return;closeSettings();openInstall();};$('installOfflineBtn').onclick=openInstall;$('closeInstall').onclick=()=>{$('installDialog').classList.remove('open');$('installDialog').setAttribute('aria-hidden','true');};
 $('copyInstall').onclick=safe(async()=>{await navigator.clipboard.writeText(WINDOWS_INSTALL_COMMAND);$('copyInstall').textContent='已复制';});
-$('refreshBtn').onclick=safe(async()=>{await Promise.all([refreshBridge(),refreshPlatforms()]);});
-$('claimBtn').onclick=safe(async()=>{if(!bridgeConnected)await send('connect');await refreshBridge();});
-$('settingsBtn').onclick=()=>$('settingsPanel').classList.toggle('open');
-$('savePrefs').onclick=safe(async()=>{const cfg=await rpc('config.set',{revision:Number($('autoPreview').dataset.revision),previewAutoShow:$('autoPreview').checked});$('autoPreview').dataset.revision=cfg.revision;setFeedback('已保存','ok');});
+$('refreshBtn').onclick=safe(async()=>{const button=$('refreshBtn');button.disabled=true;try{setFeedback('');if(!bridgeConnected)await send('connect');await refreshPlatforms();await refreshBridge();}finally{button.disabled=false;}});
+let savingSettings=false;
+function closeSettings(){if(savingSettings)return;$('settingsDialog').classList.remove('open');$('settingsDialog').setAttribute('aria-hidden','true');}
+$('closeSettings').onclick=closeSettings;
+$('settingsBtn').onclick=safe(async()=>{
+ const {platforms,enabled}=await send('platform-catalog');$('platformChoices').replaceChildren();$('settingsMessage').textContent='';
+ for(const platform of platforms){const label=document.createElement('label');label.style.cssText='display:flex;align-items:center;gap:6px';const input=document.createElement('input');input.type='checkbox';input.value=platform.id;input.checked=enabled.includes(platform.id);input.style.cssText='width:auto;height:auto;margin:0';label.append(input,document.createTextNode(platform.name));$('platformChoices').append(label);}
+ $('autoPreview').disabled=!bridgeConnected;$('previewPreferenceHint').textContent=bridgeConnected?'':'连接本地服务后可修改预览偏好。';
+ if(bridgeConnected){const cfg=await rpc('config.get');$('autoPreview').checked=cfg.previewAutoShow;$('autoPreview').dataset.revision=cfg.revision;}
+ $('settingsDialog').classList.add('open');$('settingsDialog').setAttribute('aria-hidden','false');
+});
+$('savePrefs').onclick=async()=>{
+ if(savingSettings)return;savingSettings=true;$('savePrefs').disabled=true;$('settingsMessage').textContent='';
+ try{
+  const enabled=[...$('platformChoices').querySelectorAll('input:checked')].map(input=>input.value);
+  if(!$('autoPreview').disabled){const cfg=await rpc('config.set',{revision:Number($('autoPreview').dataset.revision),previewAutoShow:$('autoPreview').checked});$('autoPreview').dataset.revision=cfg.revision;}
+  await send('platform-selection',{enabled});await refreshPlatforms();await refreshBridge();savingSettings=false;closeSettings();
+ }catch(e){$('settingsMessage').textContent=e.message;}finally{savingSettings=false;$('savePrefs').disabled=false;}
+};
 $('cnblogsPatCancel').onclick=closePat;$('cnblogsPatSave').onclick=safe(async()=>{await send('pat-save',{value:$('cnblogsPatInput').value});closePat();await refreshPlatforms();});
-void safe(async()=>{await Promise.all([refreshBridge(),refreshPlatforms()]);})();setInterval(()=>void safe(refreshBridge)(),3000);
+void safe(async()=>{await refreshPlatforms();await refreshBridge();})();setInterval(()=>void safe(refreshBridge)(),3000);
 
 chrome.tabs.onActivated.addListener(()=>void importer.refresh());
 chrome.tabs.onUpdated.addListener(()=>void importer.refresh());
+
+// All bottom sheets share backdrop behavior; in-flight operations must not be interrupted by a stray click.
+for(const [dialog,close,canClose] of [
+ ['settingsDialog','closeSettings',()=>!savingSettings],
+ ['installDialog','closeInstall',()=>true],
+ ['wechatSettings','wechatCancel',()=>!$('wechatCancel').disabled],
+ ['cnblogsPatDialog','cnblogsPatCancel',()=>true],
+ ['manualImport','importClose',()=>$('importClose').textContent==='关闭'],
+])$(dialog).addEventListener('click',event=>{if(event.target===$(dialog)&&canClose())$(close).click();});
