@@ -29,7 +29,7 @@ function normalizeExt(raw) {
  * @param {string} src
  * @returns {Promise<string>}
  */
-async function uploadImageSrc(src) {
+export async function uploadCsdnImage(src) {
   let blob;
   let ext = "png";
   if (src.startsWith("data:image/")) {
@@ -48,6 +48,7 @@ async function uploadImageSrc(src) {
   const headers = await signCsdnRequest(apiPath, "POST");
   const sigRes = await fetch(`https://bizapi.csdn.net${apiPath}`, {
     method: "POST",
+    signal: AbortSignal.timeout(30000),
     credentials: "include",
     headers,
     body: JSON.stringify({
@@ -80,7 +81,7 @@ async function uploadImageSrc(src) {
   form.append("x:username", customParam.username ?? "");
   form.append("file", blob, `image.${ext}`);
 
-  const obsRes = await fetch(uploadData.host, { method: "POST", body: form });
+  const obsRes = await fetch(uploadData.host, { method: "POST", body: form, signal: AbortSignal.timeout(60000) });
   const obsJson = await obsRes.json();
   const imageUrl = obsJson?.data?.imageUrl;
   if (Number(obsJson?.code) !== 200 || !imageUrl) {
@@ -93,7 +94,7 @@ async function uploadImageSrc(src) {
  * @param {string} markdown
  * @returns {Promise<{ markdown: string, warnings: string[] }>}
  */
-export async function materializeCsdnMarkdownImages(markdown, upload = uploadImageSrc) {
+export async function materializeCsdnMarkdownImages(markdown, upload = uploadCsdnImage) {
   return rewriteMarkdownImages(markdown, {
     shouldSkip: isCsdnHostedImage,
     upload,
@@ -105,7 +106,7 @@ export async function materializeCsdnMarkdownImages(markdown, upload = uploadIma
  * @param {string} html
  * @returns {Promise<{ html: string, warnings: string[] }>}
  */
-export async function materializeCsdnHtmlImages(html, upload = uploadImageSrc) {
+export async function materializeCsdnHtmlImages(html, upload = uploadCsdnImage) {
   return rewriteHtmlImages(html, {
     shouldSkip: isCsdnHostedImage,
     upload,
@@ -118,7 +119,7 @@ export const csdnObsProvider = {
   id: "csdn-obs",
   async materialize(input) {
     const warnings = [];
-    const upload = cachedImageUpload(uploadImageSrc);
+    const upload = cachedImageUpload(uploadCsdnImage);
     let markdown = input.markdown;
     let html = input.html;
     if (markdown != null) {

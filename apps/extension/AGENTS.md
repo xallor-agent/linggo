@@ -13,7 +13,7 @@ Chrome/Edge MV3 本地发布扩展：工具栏打开原有平台侧栏，Preview
 - `platforms/<platform>/`：平台身份、传输、草稿/发布实现；`media/`：可复用图床处理；`shared/`：通用会话、能力与错误处理。
 - `local/release.js`：发行打包生成的安装地址及固定 SHA 安装命令，不手改未经验证的下载地址。
 
-Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展展示冻结产物，不改稿；只执行平台必需的传输。独立网页编辑平台不恢复。
+Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。手动导入的浏览器解析在 `import/markdown.js`，使用本地打包的 marked，不引入 Node/Puppeteer。扩展展示冻结产物，不改稿；只执行平台必需的传输。独立网页编辑平台不恢复。
 
 ## 连接和授权
 
@@ -67,3 +67,11 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 公众号配置入口由 registry 的 credentialConfig 声明；侧栏通过 wechat.config.get/save 交给 LocalService 验证与本地保存，禁止在页面直接请求微信或回显密钥。凭证验证不代表草稿/发布权限。
 
 侧栏正常登录状态复用绿色账号名，不加「可用」前缀。必要的能力限制/凭证错误仍保留；没有账号名的 Official 配置显示「已连接」。
+
+## 手动导入（扩展 1.6.0）
+
+`import/` 是公共文件/目录授权与导入调度模块，CSDN 在 registry 声明 manualImport，`platforms/csdn/editor.js` 限定目标编辑器。仅 popup 可调用 import.*，不依赖 CLI/Agent；不开放任意本机路径读取或任意页面脚本。
+
+只在当前 editor.csdn.net 的 /md 或 /editor 页面且识别到唯一文章编辑器时启用。MD 使用社区 pre.editor__inner 输入管线；富文本只支持代码明确列出的根节点/实例，不用任意 contenteditable，未识别禁用。手动与 Agent 写入互斥；正文指纹/目标页/账号变化停止。导入前原正文备份存入扩展本地，可从弹窗下载；不点击保存或发布，网站自动保存按其自身行为。
+
+编辑器适配只能用实际证据扩充，不凭截图猜全站已支持。隔离浏览器脚本 `scripts/verify-manual-import.cjs` 使用可控页面/上传响应、实际扩展消息与目录句柄；不是用户真实账号验收。

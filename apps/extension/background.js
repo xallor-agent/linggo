@@ -1,3 +1,4 @@
+import {importMessage,manualImportBusy} from './import/runtime.js';
 import { assertUiOperation } from './local/ui-policy.js';
 import { probePlatformAccount } from './local/accounts.js';
 import { Bridge, VERSION } from './local/bridge.js';
@@ -27,10 +28,11 @@ async function collectAccounts(){
  if(bridge.ready){await rpc('account.snapshot',{platforms});return rpc('platforms.list');}
  return {platforms};
 }
-async function drain(){if(busy||!bridge.ready)return;if(refreshing)await refreshing;if(busy)return;busy=true;try{const {jobs}=await rpc('jobs.list');for(const job of jobs||[])if(job.status==='ready'&&job.instanceId===bridge.instanceId){if(getPlatform(job.platform)?.authMode==='server')await rpc('wechat.execute',{jobId:job.jobId,executionKey:job.executionKey});else await executeJob(job,{rpc,storage,adapter:getPlatform(job.platform)});};}finally{busy=false;}}
+async function drain(){if(busy||manualImportBusy()||!bridge.ready)return;if(refreshing)await refreshing;if(busy||manualImportBusy())return;busy=true;try{const {jobs}=await rpc('jobs.list');for(const job of jobs||[])if(job.status==='ready'&&job.instanceId===bridge.instanceId){if(getPlatform(job.platform)?.authMode==='server')await rpc('wechat.execute',{jobId:job.jobId,executionKey:job.executionKey});else await executeJob(job,{rpc,storage,adapter:getPlatform(job.platform)});};}finally{busy=false;}}
 async function showPreview(previewId){await storage.set({selectedPreview:previewId});await chrome.tabs.create({url:chrome.runtime.getURL('preview.html')+'?previewId='+encodeURIComponent(previewId)});}
 async function message(msg,sender){
  const base=chrome.runtime.getURL('');assertUiOperation(msg,sender,chrome.runtime.id,base);
+ if(msg.type.startsWith('import.')){if(busy)throw Error('正在执行发布任务，请稍后导入');return importMessage(msg);}
  if(msg.type==='status')return {connected:bridge.ready,error:bridge.error,version:VERSION,instanceId:bridge.instanceId,...await storage.get(['selectedPreview'])};
  if(msg.type==='connect'){await bridge.connect(true);return {connecting:true};}
  if(msg.type==='refresh'){const result=await refreshAccounts();void drain().catch(()=>{});return result;}

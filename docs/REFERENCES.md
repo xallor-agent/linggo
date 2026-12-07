@@ -74,3 +74,7 @@ Record each rewrite:
 2026-12-07 / 扩展 1.4.2：以 xiaohongshu-mcp `60118a9` 的 `xiaohongshu/login.go` 登录入口与自身 userInfo 控制流重写页面只读检测，替换此前 edith 独立请求。跨环境使用 chrome.scripting MAIN world；隔离浏览器行为测试通过，真实用户会话未验收；不宣称 Creator 投递对齐。
 
 2026-12-07 / 扩展 1.4.3：纠正上一版自行增加的“仅首页”限制；参考 xhs-cli `34ae0dd` 的 `xhs_cli/client.py` / UNWRAP_JS，补充 dep/_value 解包。仅使用登录身份 userInfo，不使用主页 userPageData。隔离浏览器验证个人/他人主页、搜索页切换；真实用户会话未验收。
+
+## CSDN 手动导入（2026-12-07）
+
+参考 `wangsen2020/csdn-md-importer` MIT / `845b97e5d9c2723844c1517c73db5ba8c59b9bb8` 的 csdn.js clear/firePaste/setAll：Markdown 定位 pre.editor__inner，选择删除后通过编辑器 paste 输入，再读回。没有复制其 basename 图片映射和缺图降级；图片上传复用 Linggo csdn-obs。`CSDN-MD-Helper` GPL 项目只参考正文冲突检测/预检行为，不复制源码。富文本适配为独立受限实现，未宣称社区全面对齐或线上验证完成。marked 18.0.6 浏览器构建位于扩展 vendor，MIT 许可证随包保留。测试脚本和限制见 PRODUCT。

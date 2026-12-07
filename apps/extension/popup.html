@@ -499,6 +499,16 @@
       </div>
     </div>
     <div class="pat-dialog" id="installDialog" aria-hidden="true"><div class="pat-panel" role="dialog" aria-labelledby="installTitle"><h3 id="installTitle">安装 CLI + Skill</h3><p id="installHint" style="font-size:12px;line-height:1.6"></p><button class="pill-btn primary" id="copyInstall">复制安装命令</button><details style="margin:12px 0"><summary>查看命令</summary><pre id="installCommand" style="white-space:pre-wrap;word-break:break-all;font-size:11px;max-height:160px;overflow:auto"></pre></details><a id="releaseLink" target="_blank" rel="noopener" style="font-size:12px">发行与安装说明</a><div class="pat-actions"><button class="pill-btn" id="closeInstall">关闭</button></div></div></div>
+    <div class="pat-dialog" id="manualImport" aria-hidden="true"><div class="pat-panel" role="dialog" aria-modal="true" aria-labelledby="importTitle" style="max-height:calc(100vh - 24px);overflow:auto;font-size:12px">
+      <h3 id="importTitle">导入 Markdown</h3>
+      <button class="pill-btn" id="importPick">选择 MD 文档</button><p id="importFile">未选择文档</p>
+      <p id="importDirectories" style="color:var(--muted)"></p>
+      <div class="settings-actions"><button class="pill-btn" id="importDirectory">授权图片目录</button><button class="pill-btn" id="importReauthorize">恢复目录授权</button></div>
+      <details style="margin:10px 0"><summary>其他目录与授权管理</summary><p>通常选择包含文章和图片的共同上级目录。独立图片目录可填写文中路径前缀。</p><input id="importPrefix" placeholder="可选，例如 ../images/"><button class="pill-btn" id="importForget">忘记目录授权</button><button class="pill-btn" id="importBackup">下载导入前正文备份</button></details>
+      <label id="importReplaceRow" hidden><input id="importReplace" type="checkbox" style="width:auto;height:auto">替换当前编辑器已有正文</label>
+      <p id="importStatus" role="status" style="white-space:pre-wrap;line-height:1.7"></p>
+      <div class="pat-actions"><button class="pill-btn primary" id="importRun" disabled>导入</button><button class="pill-btn" id="importClose">关闭</button></div>
+    </div></div>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

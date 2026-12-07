@@ -1,11 +1,11 @@
 {
   "name": "@linggo/extension",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "Chrome MV3 bridge for BestEffort platforms (load unpacked in developer mode)",
   "scripts": {
     "build": "node -e \"console.log('extension is static MV3 — load apps/extension')\"",
-    "test": "node --test platforms/registry.test.js platforms/cnblogs/index.test.js platforms/cnblogs/deliver.test.js platforms/cnblogs/delivery.test.js platforms/csdn/index.test.js platforms/csdn/deliver.test.js platforms/zhihu/deliver.test.js platforms/juejin/index.test.js platforms/juejin/deliver.test.js platforms/juejin/categories.test.js platforms/xiaohongshu/auth.test.js platforms/toutiao/auth.test.js platforms/toutiao/deliver.test.js platforms/media/image-data.test.js platforms/media/csdn-obs.test.js platforms/media/registry.test.js platforms/media/rewrite.test.js platforms/media/juejin-imagex/crc32.test.js platforms/media/juejin-imagex/aws4.test.js platforms/media/juejin-imagex/index.test.js platforms/shared/capabilities.test.js platforms/shared/deliver-prepare.test.js platforms/shared/deliver-session.test.js platforms/shared/delivery-log.test.js platforms/shared/transport.test.js platforms/shared/auth-ui.test.js platforms/shared/probe.test.js local/*.test.js"
+    "test": "node --test platforms/registry.test.js platforms/cnblogs/index.test.js platforms/cnblogs/deliver.test.js platforms/cnblogs/delivery.test.js platforms/csdn/index.test.js platforms/csdn/deliver.test.js platforms/zhihu/deliver.test.js platforms/juejin/index.test.js platforms/juejin/deliver.test.js platforms/juejin/categories.test.js platforms/xiaohongshu/auth.test.js platforms/toutiao/auth.test.js platforms/toutiao/deliver.test.js platforms/media/image-data.test.js platforms/media/csdn-obs.test.js platforms/media/registry.test.js platforms/media/rewrite.test.js platforms/media/juejin-imagex/crc32.test.js platforms/media/juejin-imagex/aws4.test.js platforms/media/juejin-imagex/index.test.js platforms/shared/capabilities.test.js platforms/shared/deliver-prepare.test.js platforms/shared/deliver-session.test.js platforms/shared/delivery-log.test.js platforms/shared/transport.test.js platforms/shared/auth-ui.test.js platforms/shared/probe.test.js local/*.test.js import/*.test.js"
   }
 }

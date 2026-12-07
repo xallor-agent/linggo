@@ -1,3 +1,4 @@
+import {initImportPanel} from './import/panel.js';
 import { platformIconUrl } from './platforms/shared/platform-icons.js';
 import { initWechatSettings } from './local/wechat-settings.js';
 import { WINDOWS_INSTALL_COMMAND, RELEASE_URL } from './local/release.js';
@@ -6,6 +7,7 @@ const $=id=>document.getElementById(id);
 async function send(type,params={}){const r=await chrome.runtime.sendMessage({type,...params});if(!r?.ok)throw Error(r?.error||'后台未响应');return r.data;}
 const rpc=(method,params={})=>send('rpc',{method,params});
 const wechatSettings=initWechatSettings({rpc,changed:()=>void safe(refreshPlatforms)()});
+const importer=initImportPanel(send);
 const safe=fn=>async()=>{try{await fn();}catch(e){setFeedback(e.message,'bad');}};
 function setFeedback(text,kind='info'){$('feedback').textContent=text;$('feedback').className=text?'feedback '+kind:'feedback';}
 function openCnblogsPatDialog(){$('cnblogsPatDialog').classList.add('open');$('cnblogsPatDialog').setAttribute('aria-hidden','false');}
@@ -148,8 +150,10 @@ function renderPlatforms(states) {
       row.append(toast);
     }
 
+    if(p.manualImport){const button=document.createElement('button');button.type='button';button.className='login-btn';button.textContent='导入';button.dataset.manualImport=p.id;button.disabled=true;button.onclick=safe(()=>importer.open());row.append(button);}
     list.append(row);
   }
+ void importer.refresh();
 }
 
 
@@ -194,3 +198,6 @@ $('settingsBtn').onclick=()=>$('settingsPanel').classList.toggle('open');
 $('savePrefs').onclick=safe(async()=>{const cfg=await rpc('config.set',{revision:Number($('autoPreview').dataset.revision),previewAutoShow:$('autoPreview').checked});$('autoPreview').dataset.revision=cfg.revision;setFeedback('已保存','ok');});
 $('cnblogsPatCancel').onclick=closePat;$('cnblogsPatSave').onclick=safe(async()=>{await send('pat-save',{value:$('cnblogsPatInput').value});closePat();await refreshPlatforms();});
 void safe(async()=>{await Promise.all([refreshBridge(),refreshPlatforms()]);})();setInterval(()=>void safe(refreshBridge)(),3000);
+
+chrome.tabs.onActivated.addListener(()=>void importer.refresh());
+chrome.tabs.onUpdated.addListener(()=>void importer.refresh());
