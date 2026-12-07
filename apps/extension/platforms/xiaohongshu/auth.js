@@ -5,21 +5,22 @@ const SETUP={setupUrl:XHS_HOME,actionLabel:'打开小红书首页'};
 export function readXhsPageIdentity(){
  if(location.origin!=='https://www.xiaohongshu.com')return {state:'unsupported'};
  if(/captcha|verify|challenge/i.test(location.pathname))return {state:'challenge'};
- if(!['/','/explore','/explore/'].includes(location.pathname))return {state:'unsupported'};
  const user=window.__INITIAL_STATE__?.user;
- const info=user?.userInfo?.value!==undefined?user.userInfo.value:user?.userInfo;
+ // userInfo is the signed-in user. userPageData belongs to the viewed profile and is never used.
+ const unwrap=value=>{for(let depth=0;depth<6&&value&&typeof value==='object';depth++){if('_value' in value&&'dep' in value)value=value._value;else if('value' in value)value=value.value;else break;}return value;};
+ const info=unwrap(user?.userInfo);
  if(!info)return {state:'loading'};
  if(info.guest===true)return {state:'guest'};
  if(!document.querySelector('.main-container .user .link-wrapper .channel'))return {state:'loading'};
- const id=info.userId||info.user_id;
+ const id=unwrap(info.userId)||unwrap(info.user_id);
  if(typeof id!=='string'||!id.trim()||id.length>256)return {state:'missing_identity'};
  return {state:'authenticated',id,name:typeof info.nickname==='string'?info.nickname.slice(0,256):id};
 }
 export function interpretXhsPageIdentity(result){
  if(result?.state==='authenticated'&&typeof result.id==='string'&&result.id.trim())return {ok:true,id:result.id,name:result.name||result.id};
- if(result?.state==='guest')return {ok:false,error:'小红书首页当前为游客，请在首页登录；创作者后台是独立会话'};
- const messages={challenge:'小红书页面需要安全验证，请在浏览器中完成',loading:'小红书首页账号信息尚未加载，请刷新首页后重试',missing_identity:'小红书首页缺少稳定账号标识',unsupported:'请打开小红书首页读取登录状态'};
- return {ok:false,code:'probe_blocked',error:messages[result?.state]||'尚未读取到小红书首页登录状态',...SETUP};
+ if(result?.state==='guest')return {ok:false,error:'小红书当前为游客，请登录；创作者后台是独立会话'};
+ const messages={challenge:'小红书页面需要安全验证，请在浏览器中完成',loading:'小红书页面的登录账号信息尚未加载，请刷新页面后重试',missing_identity:'小红书页面缺少当前登录账号标识',unsupported:'请打开小红书主站读取登录状态'};
+ return {ok:false,code:'probe_blocked',error:messages[result?.state]||'尚未读取到小红书登录状态',...SETUP};
 }
 export async function checkXiaohongshuAuth(){
  try{

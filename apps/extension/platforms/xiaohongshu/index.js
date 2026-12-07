@@ -1,4 +1,4 @@
-/** 小红书：读取主站首页登录入口与自身账号状态；Creator 投递未接线。 */
+/** 小红书：读取主站登录入口与自身账号状态；Creator 投递未接线。 */
 
 import { checkXiaohongshuAuth } from "./auth.js";
 

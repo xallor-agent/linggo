@@ -53,3 +53,9 @@
 manifest 新增 scripting，站点访问范围不扩大。该能力仅证明主站登录，仍不代表 Creator 可发布。任何异常不伪造绿色。
 
 验证：231 项扩展测试通过；隔离 Chromium 实际加载扩展，使用可控页面 fixture 验证 MAIN-world 读取、绿色状态、账号切换、游客、验证码，edith 请求计数为零。首次浏览器测试发现 fixture 缺少 UTF-8 声明导致昵称乱码，修正测试页面编码后通过。用户当前 Edge 的真实页面未能连接，不能宣称用户账号已现场验收。
+
+## 1.4.3：修正页面范围与 Vue 包装（2026-12-07）
+
+1.4.2 为避免混淆主页主人，额外限制了仅 /explore 和 / 可检测。这不是社区要求，并导致用户切到自己的个人主页也被主动拒绝。本轮移除路径白名单，沿用主站 origin 与验证码检查；只读取 user.userInfo，绝不从 user.userPageData 或页面昵称推断登录身份。按固定版本 xhs-cli/client.py 的 UNWRAP_JS 补充 dep/_value 包装解包，深度有界，只输出最小身份信息。
+
+新增回归先复现个人主页失败，再验证自己的主页、他人主页、搜索与笔记路径；测试中 userInfo=self、userPageData=other 必须返回 self，只有 userPageData 时拒绝判绿。实际加载扩展的隔离 Chromium 页面切换测试通过。用户当前 Edge 会话仍未由工具读取，不将 fixture 通过描述为用户现场已验证。

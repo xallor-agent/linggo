@@ -12,6 +12,16 @@ test('community page state plain and Vue value shapes resolve own account',()=>{
   const r=interpretXhsPageIdentity(fixture(info));assert.equal(r.ok,true);assert.equal(r.id,'u1');assert.equal(r.name,'作者');
  }
 });
+test('profile and search routes read own userInfo, never viewed userPageData',()=>{
+ for(const pathname of ['/user/profile/other','/search_result','/explore/note-id']){
+  const r=interpretXhsPageIdentity(fixture(null,{
+   location:{origin:'https://www.xiaohongshu.com',pathname},
+   window:{__INITIAL_STATE__:{user:{userInfo:{dep:{},_value:{guest:false,userId:'self',nickname:'本人'}},userPageData:{userId:'other',nickname:'他人'}}}},
+  }));assert.equal(r.ok,true);assert.equal(r.id,'self');assert.equal(r.name,'本人');
+ }
+ const missing=fixture(null,{location:{origin:'https://www.xiaohongshu.com',pathname:'/user/profile/other'},window:{__INITIAL_STATE__:{user:{userPageData:{userId:'other'}}}}});
+ assert.equal(interpretXhsPageIdentity(missing).ok,false);
+});
 test('guest, missing identity, login element absent, challenge and creator never fake green',()=>{
  assert.equal(interpretXhsPageIdentity(fixture({guest:true})).ok,false);
  assert.equal(interpretXhsPageIdentity(fixture({nickname:'昵称'})).code,'probe_blocked');

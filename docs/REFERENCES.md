@@ -74,3 +74,5 @@ Record each rewrite:
 已核对 xiaohongshu-mcp、xhs-cli、XHS_ALL_IN_ONE 和 Wechatsync 的固定版本及具体源码，见 [调研记录](plans/xiaohongshu-community-research.md)。状态为 research / partial，未接线 Creator 检测或发布，不宣称已对齐。仅修正现有主站响应分类和身份 fallback。
 
 2026-12-07 / 扩展 1.4.2：以 xiaohongshu-mcp `60118a9` 的 `xiaohongshu/login.go` 登录入口与自身 userInfo 控制流重写页面只读检测，替换此前 edith 独立请求。跨环境使用 chrome.scripting MAIN world；隔离浏览器行为测试通过，真实用户会话未验收；不宣称 Creator 投递对齐。
+
+2026-12-07 / 扩展 1.4.3：纠正上一版自行增加的“仅首页”限制；参考 xhs-cli `34ae0dd` 的 `xhs_cli/client.py` / UNWRAP_JS，补充 dep/_value 解包。仅使用登录身份 userInfo，不使用主页 userPageData。隔离浏览器验证个人/他人主页、搜索页切换；真实用户会话未验收。
