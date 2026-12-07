@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { openDb, type AppDb } from '@linggo/db';
-import { preparePreview } from './content.js';
+import { preparePreview, SUPPORTED_PLATFORMS } from './content.js';
 import { WechatCredentials } from './wechat-credentials.js';
 import { WechatApi, deliverWechat } from './wechat-delivery.js';
 import {readWechat,normalizeAction,prepareAction,actionSummary,executeAction} from './wechat-management.js';
@@ -145,27 +145,29 @@ export class LocalService {
                     fail('FORBIDDEN', 'CLI submission required');
                 return this.mutate(p, c, method, (prepared) => { const key = id('preview'); const preview = { ...prepared, id: key, previewId: key, destinationId: this.destinationId, status: 'ready', createdAt: new Date().toISOString() }; this.put('preview', key, preview); return preview; }, () => preparePreview(p as any, this.dir));
             }
-            case 'preview.list': return this.list('preview').map(({ id, previewId, title, platform, status, artifactHash, createdAt }) => ({ id, previewId, title, platform, status, artifactHash, createdAt }));
+            case 'preview.list': return this.list('preview').filter(p=>SUPPORTED_PLATFORMS.includes(p.platform)).map(({ id, previewId, title, platform, status, artifactHash, createdAt }) => ({ id, previewId, title, platform, status, artifactHash, createdAt }));
             case 'preview.get':
             case 'preview.show': {
                 const preview = this.get('preview', required(p.previewId, 'previewId'));
                 if (!preview)
                     fail('NOT_FOUND', 'Preview not found');
+                if(!SUPPORTED_PLATFORMS.includes(preview.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持');
                 return preview;
             }
             case 'account.snapshot': {
                 this.extension(c);
                 if (!Array.isArray(p.platforms) || p.platforms.length > 50)
                     fail('INVALID_INPUT', 'Invalid platform snapshot');
-                const platforms = p.platforms.map((a: RecordData) => { const platform = required(a.platform, 'platform'); const identity = typeof a.identity === 'string' ? a.identity : ''; return { platform, name: String(a.name || platform), identity, displayName: String(a.displayName || ''), available: a.available === true && !!identity, capabilities: Array.isArray(a.capabilities) ? a.capabilities.filter((x: string) => ['draft', 'publish','manage'].includes(x)) : [], error: typeof a.error === 'string' ? a.error : undefined, loginUrl: typeof a.loginUrl === 'string' ? a.loginUrl : undefined, instanceId: c.instanceId, accountRef: 'account_' + hash([this.destinationId, c.instanceId, platform, identity]).slice(0, 24), observedAt: new Date().toISOString() }; });
+                const platforms = p.platforms.filter((a:RecordData)=>SUPPORTED_PLATFORMS.includes(a.platform)).map((a: RecordData) => { const platform = required(a.platform, 'platform'); const identity = typeof a.identity === 'string' ? a.identity : ''; return { platform, name: String(a.name || platform), identity, displayName: String(a.displayName || ''), available: a.available === true && !!identity, capabilities: Array.isArray(a.capabilities) ? a.capabilities.filter((x: string) => ['draft', 'publish','manage'].includes(x)) : [], error: typeof a.error === 'string' ? a.error : undefined, loginUrl: typeof a.loginUrl === 'string' ? a.loginUrl : undefined, instanceId: c.instanceId, accountRef: 'account_' + hash([this.destinationId, c.instanceId, platform, identity]).slice(0, 24), observedAt: new Date().toISOString() }; });
                 this.put('accounts', c.instanceId!, { platforms });
                 return { platforms };
             }
-            case 'platforms.list': return { platforms: this.list('accounts').flatMap(a => a.platforms).filter(a => c.role === 'cli' || a.instanceId === c.instanceId) };
+            case 'platforms.list': return { platforms: this.list('accounts').flatMap(a => a.platforms).filter(a => SUPPORTED_PLATFORMS.includes(a.platform)&&(c.role === 'cli' || a.instanceId === c.instanceId)) };
             case 'publish.create': return this.mutate(p, c, method, () => {
                 const preview = this.get('preview', required(p.previewId, 'previewId'));
                 if (!preview)
                     fail('NOT_FOUND', 'Preview not found');
+                if(!SUPPORTED_PLATFORMS.includes(preview.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持');
                 const account = this.list('accounts').flatMap(x => x.platforms).find(a => a.accountRef === p.accountRef);
                 if (!account || account.platform !== preview.platform)
                     fail('ACCOUNT_REQUIRED', 'Select a matching platform account');
@@ -178,7 +180,7 @@ export class LocalService {
                 const key = id('job');
                 return this.saveJob({ ...intent, id: key, jobId: key, intentId: id('intent'), intentHash: hash(intent), title: preview.title, status: 'awaiting_confirmation', stages: [], createdAt: new Date().toISOString() });
             });
-            case 'jobs.list': return { jobs: await Promise.all(this.list('job').filter(j => c.role === 'cli' || j.instanceId === c.instanceId).map(j=>j.platform==='wechat_oa'&&j.status==='submitted'?this.dispatch('job.get',{jobId:j.id},c):j)) };
+            case 'jobs.list': return { jobs: await Promise.all(this.list('job').filter(j => SUPPORTED_PLATFORMS.includes(j.platform)&&(c.role === 'cli' || j.instanceId === c.instanceId)).map(j=>j.platform==='wechat_oa'&&j.status==='submitted'?this.dispatch('job.get',{jobId:j.id},c):j)) };
             case 'job.get': {
                 const j=this.job(p,c);
                 if(j.platform==='wechat_oa'&&j.status==='submitted'&&j.result?.publishId&&Date.now()-(this.officialQueries.get(j.id)||0)>5000){
@@ -196,6 +198,7 @@ export class LocalService {
                 this.extension(c);
                 return this.db.transaction(() => {
                     const j = this.job(p, c);
+                    if(!SUPPORTED_PLATFORMS.includes(j.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持');
                     if (j.intentHash !== p.intentHash)
                         fail('VERSION_CONFLICT', 'Confirmation version mismatch');
                     if (['executing', 'outcome_unknown', ...terminal].includes(j.status) && j.executionKey)
@@ -215,6 +218,7 @@ export class LocalService {
                 this.extension(c);
                 return this.db.transaction(() => {
                     const j = this.job(p, c);
+                    if(!SUPPORTED_PLATFORMS.includes(j.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持');
                     if (j.executionKey !== p.executionKey)
                         fail('FORBIDDEN', 'Execution key mismatch');
                     if (['executing', 'outcome_unknown', ...terminal].includes(j.status)) {
@@ -308,7 +312,7 @@ export class LocalService {
                 j.status = 'cancelled';
             else if (j.status === 'executing')
                 j.stopRequested = true; return this.saveJob(j); });
-            case 'job.retry': return this.mutate(p, c, method, () => { const j = this.job(p, c); if (!['failed', 'outcome_unknown', 'cancelled'].includes(j.status))
+            case 'job.retry': return this.mutate(p, c, method, () => { const j = this.job(p, c); if(!SUPPORTED_PLATFORMS.includes(j.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持'); if (!['failed', 'outcome_unknown', 'cancelled'].includes(j.status))
                 fail('STATE_CONFLICT', 'Only failed, unknown or cancelled jobs can be retried'); if (j.status === 'outcome_unknown' && !p.acknowledgeUnknown)
                 fail('UNKNOWN_RISK', 'Unknown outcome requires explicit duplicate risk acknowledgement'); const key = id('job'); const copy: RecordData = { ...j, id: key, jobId: key, intentId: id('intent'), status: 'awaiting_confirmation', stages: [], createdAt: new Date().toISOString(), retryOf: j.id }; for (const k of ['executionKey', 'executionSession', 'confirmationExpiresAt', 'result', 'error', 'receiptHash', 'stopRequested', 'blockedReason'])
                 delete copy[k]; return this.saveJob(copy); });

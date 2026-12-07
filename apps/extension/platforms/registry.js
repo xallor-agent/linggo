@@ -8,7 +8,6 @@
 import { zhihu } from "./zhihu/index.js";
 import { csdn } from "./csdn/index.js";
 import { juejin } from "./juejin/index.js";
-import { jianshu } from "./jianshu/index.js";
 import { cnblogs } from "./cnblogs/index.js";
 import { xiaohongshu } from "./xiaohongshu/index.js";
 import { toutiao } from "./toutiao/index.js";
@@ -23,7 +22,6 @@ export const PLATFORMS = [
   zhihu,
   csdn,
   juejin,
-  jianshu,
   cnblogs,
   xiaohongshu,
   toutiao,

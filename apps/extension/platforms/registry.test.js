@@ -20,12 +20,11 @@ import { signCsdnRequest, CSDN_API_KEY } from "./csdn/sign.js";
 describe("extension platform registry", () => {
   it("loads adapters without syntax/import errors", () => {
     assert.ok(PLATFORMS.length >= 5);
-    for (const id of ["zhihu", "csdn", "juejin", "jianshu", "cnblogs", "xiaohongshu", "toutiao"]) {
+    for (const id of ["zhihu", "csdn", "juejin", "cnblogs", "xiaohongshu", "toutiao"]) {
       assert.equal(getPlatform(id)?.id, id, id);
       assert.equal(typeof getPlatform(id)?.checkAuth, "function", `${id}.checkAuth`);
     }
     assert.equal(typeof getPlatform("juejin")?.deliver, "function");
-    assert.equal(typeof getPlatform("jianshu")?.deliver, "function");
     assert.equal(typeof getPlatform("cnblogs")?.deliver, "function");
     assert.equal(typeof getPlatform("xiaohongshu")?.deliver, "undefined");
     assert.equal(typeof getPlatform("toutiao")?.deliver, "function");
@@ -51,7 +50,7 @@ describe("extension platform registry", () => {
 
   it("marks deliverable platforms (not xhs detect-only)", () => {
     const ids = deliverablePlatformIds().sort();
-    assert.deepEqual(ids, ["cnblogs", "csdn", "jianshu", "juejin", "toutiao", "zhihu"]);
+    assert.deepEqual(ids, ["cnblogs", "csdn", "juejin", "toutiao", "zhihu"]);
   });
 
   it("deliverable adapters implement checkSession (not checkAuth in deliver)", () => {
@@ -79,8 +78,7 @@ describe("extension platform registry", () => {
     assert.equal(juejinMeta?.features?.mediaUpload, true);
   });
 
-  it("taxonomy flag honest: jianshu + juejin deliver read job.taxonomy", () => {
-    assert.equal(getPlatformFeatures(getPlatform("jianshu")).taxonomy, true);
+  it("taxonomy flag honest: juejin deliver read job.taxonomy", () => {
     assert.equal(getPlatformFeatures(getPlatform("juejin")).taxonomy, true);
     assert.equal(getPlatformFeatures(getPlatform("zhihu")).taxonomy, false);
   });
@@ -105,7 +103,6 @@ describe("extension platform registry", () => {
     assert.match(hosts, /juejin/);
     assert.match(hosts, /imagex\.bytedanceapi/);
     assert.match(hosts, /douyin\.com/);
-    assert.match(hosts, /jianshu/);
     assert.match(hosts, /cnblogs/);
     assert.match(hosts, /xiaohongshu|edith/);
     assert.match(hosts, /mp\.toutiao/);

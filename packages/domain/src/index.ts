@@ -24,7 +24,6 @@ export type PlatformId =
   | "zhihu"
   | "csdn"
   | "juejin"
-  | "jianshu"
   | "cnblogs"
   | "xiaohongshu"
   | "toutiao";

@@ -122,15 +122,15 @@ describe("authResultToUiState", () => {
     const ui = authResultToUiState({
       ok: false,
       code: "probe_blocked",
-      error: "探测请求被拦截，请打开简书后刷新",
-      setupUrl: "https://www.jianshu.com/",
-      actionLabel: "打开简书",
+      error: "探测请求被拦截，请打开平台后刷新",
+      setupUrl: "https://example.test/",
+      actionLabel: "打开平台",
     });
     assert.equal(ui.kind, "need_setup");
     assert.equal(ui.setupKind, "blocked");
     assert.equal(ui.detail, "探测受阻");
-    assert.equal(ui.actionUrl, "https://www.jianshu.com/");
-    assert.equal(ui.actionLabel, "打开简书");
+    assert.equal(ui.actionUrl, "https://example.test/");
+    assert.equal(ui.actionLabel, "打开平台");
     assert.notEqual(ui.kind, "need_login");
   });
 

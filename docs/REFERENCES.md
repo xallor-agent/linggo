@@ -35,8 +35,8 @@ Record each rewrite:
 | 2026-08-04 | wechatsync juejin (CSRF + article_draft/create) + community article/publish | apps/extension/platforms/juejin | clean-room rewrite | Upstream draft-only; publish via `content_api/v1/article/publish` from community tooling. No GPL vendored. |
 | 2026-08-08 | wechatsync juejin ImageX control flow (gen_token→Apply→TOS CRC32→Commit→get_img_url) + AWS SigV4 / IEEE CRC32 public algos | apps/extension/platforms/media/juejin-imagex/* | clean-room rewrite | Behavior/constants from editor traffic; **no GPL source copied**. Adapter only sets `mediaProviderId`. |
 | 2026-08-08 | wechatsync juejin `getCategories` → `tag_api/v1/query_category_briefs` | apps/extension/platforms/juejin/categories.js | clean-room rewrite | Parse `{category_id, category_name}`; Web mapping is paste-ID (T2), list not wired to dropdown yet. |
-| 2026-08-04 | wechatsync old JianShuAdapter (notes create/PUT HTML) | apps/extension/platforms/jianshu | clean-room rewrite | v2 private; public old driver is draft-only — no invent publicize API. |
-| 2026-08-08 | jianshu auth: settings/basic.json + /author/notebooks; 403→probe_blocked | apps/extension/platforms/jianshu/auth.js | product + clean-room detect | Empty notebooks[] never elevates ok; cookie soft-only; deliver checkSession fail-closed. |
+| 2026-08-04 | wechatsync old JianShuAdapter (notes create/PUT HTML) | 已退役（1.5.0 删除） | clean-room rewrite | v2 private; public old driver is draft-only — no invent publicize API. |
+| 2026-08-08 | jianshu auth: settings/basic.json + /author/notebooks; 403→probe_blocked | 已退役（1.5.0 删除） | product + clean-room detect | Empty notebooks[] never elevates ok; cookie soft-only; deliver checkSession fail-closed. |
 | 2026-08-04 | wechatsync cnblogs draft protocol (XSRF + POST /api/posts markdown) | apps/extension/platforms/cnblogs + packages formatter/publisher | clean-room rewrite | no GPL source |
 | 2026-08-06 | wechatsync cnblogs DNR Origin/Referer for i.cnblogs.com write (403 antiforgery) | apps/extension/platforms/shared/transport.js (`cnblogs` TransportSpec) + cnblogs deliver | clean-room rewrite | behavior only; no GPL vendored. Lesson: checkAuth via account HTML ≠ write-ready; platform job error text must stay extension complete SoT. (header-rules.js retired → transport.js) |
 | 2026-08-06 | wechatsync cnblogs publish order: DNR → raw XSRF cookie → POST (no api/user gate; no decodeURIComponent) | apps/extension/platforms/cnblogs | clean-room rewrite | Invented `i.cnblogs.com/api/user` deliver preflight removed; deliver must keep `apiUserHits===0`. |
@@ -76,3 +76,5 @@ Record each rewrite:
 2026-12-07 / 扩展 1.4.2：以 xiaohongshu-mcp `60118a9` 的 `xiaohongshu/login.go` 登录入口与自身 userInfo 控制流重写页面只读检测，替换此前 edith 独立请求。跨环境使用 chrome.scripting MAIN world；隔离浏览器行为测试通过，真实用户会话未验收；不宣称 Creator 投递对齐。
 
 2026-12-07 / 扩展 1.4.3：纠正上一版自行增加的“仅首页”限制；参考 xhs-cli `34ae0dd` 的 `xhs_cli/client.py` / UNWRAP_JS，补充 dep/_value 解包。仅使用登录身份 userInfo，不使用主页 userPageData。隔离浏览器验证个人/他人主页、搜索页切换；真实用户会话未验收。
+
+2026-12-07：按产品决定删除简书支持，相关适配器、formatter、publisher、图标及权限均已移除。上文相关 copy log 仅保留历史溯源，不表示当前能力。

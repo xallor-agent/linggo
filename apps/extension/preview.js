@@ -16,7 +16,7 @@ $('article').addEventListener('load',()=>{
  new ResizeObserver(resize).observe(doc.body);for(const img of doc.images)img.addEventListener('load',resize);resize();
 });
 (async()=>{try{
- const preview=await read('preview.get',{previewId});const names={csdn:'CSDN',zhihu:'知乎',juejin:'掘金',jianshu:'简书',cnblogs:'博客园',toutiao:'头条号',wechat_oa:'微信公众号'};
+ const preview=await read('preview.get',{previewId});const names={csdn:'CSDN',zhihu:'知乎',juejin:'掘金',cnblogs:'博客园',toutiao:'头条号',wechat_oa:'微信公众号'};
  $('title').textContent=preview.title;document.title=preview.title+' · Linggo';$('platform').textContent=names[preview.platform]||preview.platform;
  if(preview.platform==='wechat_oa'){
   const options=preview.wechat||{},info=$('articleInfo');info.hidden=false;

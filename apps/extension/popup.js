@@ -44,7 +44,7 @@ function renderPlatforms(states) {
       const features = p.features || {};
       const cred = state.publishCredentialStatus;
       const detectOnly = features.detect === true && !features.draft && !features.publish;
-      // Capability draft-only (e.g. jianshu) OR runtime credential none (cnblogs PAT).
+      // Capability draft-only OR runtime credential none (cnblogs PAT).
       const draftOnly =
         cred === "none" ||
         (features.draft === true && features.publish !== true && !cred);

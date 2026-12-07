@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Linggo 发布助手",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "description": "Linggo 发布桥：检查登录并投递已适配内容（格式化由 Linggo 完成）。",
   "icons": {
     "16": "icons/transparent.png",
@@ -38,9 +38,6 @@
     "https://imagex.bytedanceapi.com/*",
     "https://*.douyin.com/*",
     "https://*.byteimg.com/*",
-    "https://www.jianshu.com/*",
-    "https://upload.jianshu.io/*",
-    "https://upload.qiniup.com/*",
     "https://i.cnblogs.com/*",
     "https://home.cnblogs.com/*",
     "https://account.cnblogs.com/*",

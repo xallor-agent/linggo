@@ -13,7 +13,6 @@ import { ZhihuFormatter, formatZhihuAsync } from "./platforms/zhihu/index.js";
 import { WechatOaFormatter, formatWechatAsync } from "./platforms/wechat/index.js";
 import { CsdnFormatter, formatCsdnAsync } from "./platforms/csdn/index.js";
 import { JuejinFormatter, formatJuejinPublishAsync } from "./platforms/juejin/index.js";
-import { JianshuFormatter, formatJianshuPublishAsync } from "./platforms/jianshu/index.js";
 import { CnblogsFormatter, formatCnblogsPublishAsync } from "./platforms/cnblogs/index.js";
 import { ToutiaoFormatter, formatToutiaoPublishAsync } from "./platforms/toutiao/index.js";
 
@@ -45,10 +44,6 @@ export {
   formatJuejinPublishAsync,
   prepareJuejinMarkdown,
 } from "./platforms/juejin/index.js";
-export {
-  JianshuFormatter,
-  formatJianshuPublishAsync,
-} from "./platforms/jianshu/index.js";
 export {
   CnblogsFormatter,
   formatCnblogsPublishAsync,
@@ -82,8 +77,6 @@ export function getFormatter(platform: PlatformId): PlatformFormatter {
       return new CsdnFormatter();
     case "juejin":
       return new JuejinFormatter();
-    case "jianshu":
-      return new JianshuFormatter();
     case "cnblogs":
       return new CnblogsFormatter();
     case "xiaohongshu":
@@ -135,11 +128,6 @@ export async function renderPlatformBody(
     const payload = await formatJuejinPublishAsync(input);
     const html = await formatNativePreviewHtml(payload.markdown);
     return { html, contentType: "html", adapter: "juejin" };
-  }
-
-  if (platform === "jianshu") {
-    const payload = await formatJianshuPublishAsync(input);
-    return { html: payload.html, contentType: "html", adapter: "jianshu" };
   }
 
   if (platform === "toutiao") {

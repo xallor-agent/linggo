@@ -9,9 +9,10 @@ import https from 'node:https';
 import {
  contentImageSources, freezeMarkdownImages, safePreviewHtml, assertStaticContentHtml, mdToHtml,
  formatCsdnPublishAsync,formatZhihuAsync,formatWechatAsync,formatJuejinPublishAsync,
- formatJianshuPublishAsync,formatCnblogsPublishAsync,formatToutiaoPublishAsync,
+ formatCnblogsPublishAsync,formatToutiaoPublishAsync,
 } from '@linggo/formatter';
 
+export const SUPPORTED_PLATFORMS=['stub','csdn','zhihu','wechat_oa','juejin','cnblogs','toutiao','xiaohongshu'];
 export const MAX_ASSET_BYTES=20*1024*1024;
 export const MAX_CONTENT_BYTES=100*1024*1024;
 export interface ContentAsset {source:string;base64:string;mime:string}
@@ -90,8 +91,7 @@ export async function preparePreview(input:ContentInput,dataDir:string) {
  if(typeof input.title!=='string'||!input.title.trim()||typeof input.bodyMarkdown!=='string')fail('INVALID_INPUT','缺少标题或 Markdown 正文');
  const platform=input.platform||'stub';
  const wechat=platform==='wechat_oa'?wechatOptions(input.wechat):undefined;
- const supported=['stub','csdn','zhihu','wechat_oa','juejin','jianshu','cnblogs','toutiao','xiaohongshu'];
- if(!supported.includes(platform))fail('UNSUPPORTED_PLATFORM','不支持的平台');
+ if(!SUPPORTED_PLATFORMS.includes(platform))fail('UNSUPPORTED_PLATFORM','不支持的平台');
  let size=Buffer.byteLength(input.bodyMarkdown);if(size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','内容包超过 100 MiB');
  const supplied=new Map<string,ContentAsset>();
  for(const asset of input.assets||[]) {if(supplied.has(asset.source))fail('INVALID_ASSET','重复素材来源');supplied.set(asset.source,asset);}
@@ -112,7 +112,7 @@ export async function preparePreview(input:ContentInput,dataDir:string) {
  if(platform==='csdn'){const x=await formatCsdnPublishAsync(base);title=x.title;contentMarkdown=x.markdown;contentHtml=x.html;}
  else if(platform==='zhihu'||platform==='wechat_oa'){const x=await (platform==='zhihu'?formatZhihuAsync:formatWechatAsync)(base);title=x.title;contentHtml=x.body;}
  else if(platform==='juejin'||platform==='cnblogs'){const x=await (platform==='juejin'?formatJuejinPublishAsync:formatCnblogsPublishAsync)(base);title=x.title;contentMarkdown=x.markdown;contentHtml=mdToHtml(x.markdown);}
- else if(platform==='jianshu'||platform==='toutiao'){const x=await (platform==='jianshu'?formatJianshuPublishAsync:formatToutiaoPublishAsync)(base);title=x.title;contentHtml=x.html;}
+ else if(platform==='toutiao'){const x=await formatToutiaoPublishAsync(base);title=x.title;contentHtml=x.html;}
  else contentHtml=mdToHtml(contentMarkdown);
  try {assertStaticContentHtml(contentHtml);} catch {fail('CONTENT_UNSUPPORTED','正文含活动内容或属性，请移除后重新预览');}
  for(const source of contentImageSources(contentHtml)) {

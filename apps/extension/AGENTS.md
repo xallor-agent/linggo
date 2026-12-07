@@ -44,7 +44,6 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 - CSDN：checkIdentity 复用已签名 getBaseInfo 的 loginId；cookie 显示昵称不构成发布账号身份。
 - 掘金：所有 api.juejin.cn 请求通过既有 aid URL；ImageX 属于 media provider；taxonomy 字段仅报告实际消费能力。
 - 博客园：PAT 仅存在扩展；none/present/invalid 分开。严格身份使用已有 account userinfo 的 blogApp，不使用 api/user 作为投递预检。PAT 变化不能触发静默模式降级。
-- 简书：仅草稿；身份不能把 notebook ID 或昵称当用户 ID；文集选择属于明确发布参数。
 - 头条：平台受理结果是 submitted，不冒充已公开；凭据/页面挑战保留真实原因。
 - 小红书及其他未接线平台明确标为不支持投递。
 - 公众号 Official 不读取浏览器 Cookie；扩展按 authMode 分派已确认任务给本机 Official 执行器，复用任务合同，不将密钥传入浏览器。

@@ -57,7 +57,6 @@ const BLOCKED_BEST_EFFORT = new Set([
   "XHS_COOKIE",
   "CSDN_COOKIE",
   "CNBLOGS_COOKIE",
-  "JIANSHU_COOKIE",
 ]);
 
 export function assertOfficialOnlyCredential(key: string): void {

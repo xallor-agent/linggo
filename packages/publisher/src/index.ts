@@ -13,7 +13,6 @@ import {
 import { ZhihuExtensionOnlyPublisher } from "./zhihu.js";
 import { CsdnExtensionOnlyPublisher } from "./csdn.js";
 import { JuejinExtensionOnlyPublisher } from "./juejin.js";
-import { JianshuExtensionOnlyPublisher } from "./jianshu.js";
 import { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
 import { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
 import { ToutiaoExtensionOnlyPublisher } from "./toutiao.js";
@@ -260,7 +259,6 @@ export { ZhihuExtensionOnlyPublisher as ZhihuRunnerPublisher } from "./zhihu.js"
 export { ZhihuExtensionOnlyPublisher } from "./zhihu.js";
 export { CsdnExtensionOnlyPublisher } from "./csdn.js";
 export { JuejinExtensionOnlyPublisher } from "./juejin.js";
-export { JianshuExtensionOnlyPublisher } from "./jianshu.js";
 export { CnblogsExtensionOnlyPublisher } from "./cnblogs.js";
 export { XiaohongshuExtensionOnlyPublisher } from "./xiaohongshu.js";
 export { ToutiaoExtensionOnlyPublisher } from "./toutiao.js";
@@ -271,7 +269,6 @@ export const PLATFORM_IDS: PlatformId[] = [
   "zhihu",
   "csdn",
   "juejin",
-  "jianshu",
   "cnblogs",
   "xiaohongshu",
   "toutiao",
@@ -289,8 +286,6 @@ export function getPublisher(platform: PlatformId): Publisher {
       return new CsdnExtensionOnlyPublisher();
     case "juejin":
       return new JuejinExtensionOnlyPublisher();
-    case "jianshu":
-      return new JianshuExtensionOnlyPublisher();
     case "cnblogs":
       return new CnblogsExtensionOnlyPublisher();
     case "xiaohongshu":
