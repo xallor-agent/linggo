@@ -72,7 +72,7 @@ Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` �
 
 `import/` 是公共文件/目录授权与导入调度模块，CSDN 在 registry 声明 manualImport，`platforms/csdn/editor.js` 限定目标编辑器。仅 popup 可调用 import.*，不依赖 CLI/Agent；不开放任意本机路径读取或任意页面脚本。
 
-只在当前 editor.csdn.net 的 /md 或 /editor 页面且识别到唯一文章编辑器时启用。MD 使用社区 pre.editor__inner 输入管线；富文本只支持代码明确列出的根节点/实例，不用任意 contenteditable，未识别禁用。手动与 Agent 写入互斥；正文指纹/目标页/账号变化停止。导入前原正文备份存入扩展本地，仅写入失败时显示下载入口；不点击保存或发布，网站自动保存按其自身行为。
+只在 editor.csdn.net/md 或 mp.csdn.net/mp_blog/creation/editor（可带数字文章 ID）启用。MD 使用社区 pre.editor__inner 输入管线；富文本使用真实 CSDN 部署中的 CKEDITOR.instances.editor/window.editorxx，等待 setData callback 后 getData 读回，不用任意 contenteditable。未就绪/只读/非正文实例禁用。手动与 Agent 写入互斥；正文指纹/目标页/账号变化停止。导入前原正文备份存入扩展本地，仅写入失败时显示下载入口；不点击保存或发布，网站自动保存按其自身行为。
 
 编辑器适配只能用实际证据扩充，不凭截图猜全站已支持。隔离浏览器脚本 `scripts/verify-manual-import.cjs` 使用可控页面/上传响应、实际扩展消息与目录句柄；不是用户真实账号验收。
 

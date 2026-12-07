@@ -213,7 +213,7 @@ $('savePrefs').onclick=async()=>{
  }catch(e){$('settingsMessage').textContent=e.message;}finally{savingSettings=false;$('savePrefs').disabled=false;}
 };
 $('cnblogsPatCancel').onclick=closePat;$('cnblogsPatSave').onclick=safe(async()=>{await send('pat-save',{value:$('cnblogsPatInput').value});closePat();await refreshPlatforms();});
-void safe(async()=>{await refreshPlatforms();await refreshBridge();})();setInterval(()=>void safe(refreshBridge)(),3000);
+void safe(async()=>{await refreshPlatforms();await refreshBridge();})();setInterval(()=>{void safe(refreshBridge)();void importer.refresh();},3000);
 
 chrome.tabs.onActivated.addListener(()=>void importer.refresh());
 chrome.tabs.onUpdated.addListener(()=>void importer.refresh());

@@ -7,7 +7,7 @@ async function active(){const tabs=await chrome.tabs.query({active:true,lastFocu
 async function call(tabId,command,payload){const results=await chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:csdnEditorCommand,args:[command,payload]});return results[0]?.result;}
 export async function importMessage(msg){
  if(msg.type==='import.inspect'){
-  const tab=await active();if(!tab?.url?.startsWith('https://editor.csdn.net/'))return {supported:false};
+  const tab=await active();let origin;try{origin=new URL(tab?.url).origin;}catch{return {supported:false};}if(!['https://editor.csdn.net','https://mp.csdn.net'].includes(origin))return {supported:false};
   try{return {...await call(tab.id,'inspect',{}),tabId:tab.id};}catch{return {supported:false};}
  }
  if(msg.type==='import.begin'){

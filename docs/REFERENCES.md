@@ -78,3 +78,5 @@ Record each rewrite:
 ## CSDN 手动导入（2026-12-07）
 
 参考 `wangsen2020/csdn-md-importer` MIT / `845b97e5d9c2723844c1517c73db5ba8c59b9bb8` 的 csdn.js clear/firePaste/setAll：Markdown 定位 pre.editor__inner，选择删除后通过编辑器 paste 输入，再读回。没有复制其 basename 图片映射和缺图降级；图片上传复用 Linggo csdn-obs。`CSDN-MD-Helper` GPL 项目只参考正文冲突检测/预检行为，不复制源码。富文本适配为独立受限实现，未宣称社区全面对齐或线上验证完成。marked 18.0.6 浏览器构建位于扩展 vendor，MIT 许可证随包保留。测试脚本和限制见 PRODUCT。
+
+2026-12-08 / 1.7.1：纠正富文本路由与引擎误判。CSDN 公开部署 HtmlEditor-B9C7KakI.js 使用 CKEDITOR.replace("editor") 与 window.editorxx；按 CKEditor 官方 setData callback/getData API 接入。删除此前未经现场证实的 ProseMirror/Quill/TinyMCE 分支。真实 CKEditor 引擎隔离回归通过，用户 Edge 现场未验收；证据见 [修正记录](plans/csdn-richtext-fix.md)。
