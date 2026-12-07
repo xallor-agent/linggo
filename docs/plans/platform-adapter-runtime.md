@@ -1,12 +1,10 @@
-> 2026-12-07 退役说明：简书已从 1.5.0 全面移除。下文提及的简书代码路径、文集映射、计划与历史能力均已失效，不得据此恢复支持。
-
 > 历史设计记录：v1.0.0 已移除网页编辑平台。本文中的 Web/UI 操作步骤已被本地 Agent HTTP/CLI 工作流取代；当前产品入口见 [AGENT_SURFACE](../AGENT_SURFACE.md)。平台协议研究记录保留。
 
 # Plan：BestEffort 平台运行时与适配器合同优化
 
-状态：**进行中**（§9 Act on 已落地；S5b/T1 竖切；掘金 J1–J3 Media Ready → **0.7.22**）  
-日期：2026-08-07 · 更新：2026-08-08（0.7.22）  
-范围：扩展多平台层 + claim 准备层（非单平台 API 对齐）  
+状态：**进行中**（§9 Act on 已落地；掘金 J1–J3 Media Ready → **0.7.22**）
+日期：2026-08-07 · 更新：2026-08-08（0.7.22）
+范围：扩展多平台层 + claim 准备层（非单平台 API 对齐）
 相关：
 
 - 掘金能力对齐（依赖本 Plan 合同）：[`juejin-besteffort-parity.md`](./juejin-besteffort-parity.md)
@@ -72,7 +70,7 @@
 
 | ID | 问题 | 证据 / 影响 |
 |----|------|-------------|
-| **D1** | 全局设置压过平台能力 | `bestEffortDelivery` 写入每个 claim job；cnblogs/jianshu 在 deliver 内对 `publish` **抛错** |
+| **D1** | 全局设置压过平台能力 | `bestEffortDelivery` 写入每个 claim job；cnblogs 在 deliver 内对 `publish` **抛错** |
 | **D2** | draft/publish 分支 ad-hoc | 各 adapter 各自 `if (deliveryMode === "draft")`；无统一「能力不足」产品句 |
 | **D3** | UI 对 capabilities 使用不完整 | popup 用 detect-only 等特殊判断；缺少「可草稿不可直发」的稳定展示合同 |
 
@@ -80,7 +78,7 @@
 
 | ID | 问题 | 证据 / 影响 |
 |----|------|-------------|
-| **E1** | adapter 硬编码落点默认值 | 掘金：`category_id:"0"` / 空 tags/columns；简书：取 notebooks[0] |
+| **E1** | adapter 硬编码落点默认值 | 掘金：`category_id:"0"` / 空 tags/columns |
 | **E2** | `DeliverJob` 无已解析 taxonomy | 一旦在 deliver 内 `listCategories()`，adapter 开始懂「项目业务」 |
 | **E3** | 与 taxonomy Plan 未接线 | 映射 UI/解析器不存在时，默认值与失败文案无统一策略 |
 
@@ -97,7 +95,7 @@
 
 | ID | 问题 | 证据 / 影响 |
 |----|------|-------------|
-| **G1** | `prepareBestEffortPayload` 平台 if 链 | `extension.ts` 内 zhihu/csdn/juejin/jianshu/cnblogs 分支；新平台必改 application |
+| **G1** | `prepareBestEffortPayload` 平台 if 链 | `extension.ts` 内 zhihu/csdn/juejin/cnblogs 分支；新平台必改 application |
 | **G2** | formatter 选择未完全 registry 化 | 部分走专用 `formatXAsync`，部分 `getFormatter(platform)` |
 | **G3** | publisher 包多为 stub | 扩展路径是 SoT；易误导「还有一条 Node 发布链」 |
 
@@ -286,8 +284,8 @@ type DeliverJob = {
 **做：**
 
 1. 定义 `MediaProvider` 接口与 `platforms/media/registry.js`。
-2. **迁移路径（渐进）：**  
-   - 先抽知乎或 CSDN 其中一个为 provider（证明形状）  
+2. **迁移路径（渐进）：**
+   - 先抽知乎或 CSDN 其中一个为 provider（证明形状）
    - 掘金 ImageX **只**作为新 provider 接入（禁止再写进 `juejin/index.js` 大文件）
 3. 合同：默认失败策略 = soft（warn + 保留 URL）；平台可声明 `strict`。
 4. 纯签名/CRC 可放 provider 旁文件；单测向量必带。
@@ -378,7 +376,7 @@ taxonomy Plan 消费 C0 的 job.taxonomy 形状；resolver 不进 adapter.delive
 
 ## 9. 多模型评审 backlog（2026-08-07 · 相对 0.7.18 未提交 diff）
 
-评审模型：composer-2.5 / grok-4.5 / glm-5.2 / kimi-k2.7 / inherit。  
+评审模型：composer-2.5 / grok-4.5 / glm-5.2 / kimi-k2.7 / inherit。
 总判：**方向合理，无 critical；不宜宣称 C0–C6 完全收口。**
 
 ### 9.1 Act on（共识 · 本迭代必做）
@@ -414,45 +412,11 @@ taxonomy Plan 消费 C0 的 job.taxonomy 形状；resolver 不进 adapter.delive
 | **S8** | ✅ 0.7.20 | popup「可用 · 仅草稿」 | **R3** |
 | **S1** | ✅ 随 S7 | 死钩子已删；checkAuth 仍直接 `ensureTransportSpec`（写门禁需要） | 随 **S7** |
 
-#### 历史债（迁出运行时 Plan）
-
-| ID | disposition | 怎么弄 |
-|----|-------------|--------|
-| **S5** | **迁 taxonomy Plan · 简书桥接分两步** | 见下方 **§9.4**（勿在 runtime 里假装做完映射 UI） |
-
-**建议落地序：** `S3(key) → S2+S7 → S8`；S5 走 taxonomy；S6/S9 不排期除非顺手。
-
 ### 9.3 已澄清（dismiss）
 
 - `ensureAllTransports` 在有 `transportSpecId` 时**不会**再调 `ensureTransport`（无双装 DNR）。
 - 未发现破坏博客园写门禁的 critical 缺陷。
 - 「Transport 全进 publishJob」不可取（S1 收窄后）。
-
-### 9.4 S5 简书 notebook 历史债 — 怎么弄
-
-**事实（与 taxonomy Plan §2 一致）：**
-
-- 简书是仓内**唯一**在 deliver 时「真选落点」的平台，但策略是 `GET /author/notebooks` → **`notebooks[0].id`**（社区同款）。
-- 列表 API **已有且稳定**；缺的是「项目 → notebook_id」映射与 claim 填入。
-- `DeliverJob.taxonomy` / `ExtensionClaimTaxonomy` 字段**已预留**，claim **从不赋值**；adapter 也未读。
-
-**不要做的事：**
-
-- 在运行时 Plan 里做完整映射 UI / DB 表（那是 taxonomy **T\***）。
-- 在 adapter 内「按项目名猜文集」或发明创建文集 API。
-
-**推荐两步桥接：**
-
-| 步 | 归属 | 做什么 | 退出 |
-|----|------|--------|------|
-| **S5a · 消费契约（小）** | ✅ 0.7.20 | `resolveJianshuNotebookId` + deliver 消费 taxonomy；默认首个 + warnings；`jianshu/deliver.test.js` | adapter 可测消费契约 |
-| **S5b · 解析 + 绑定（正道）** | ✅ T1 竖切（2026-08-08） | `project_platform_targets` + claim 填 taxonomy + HTTP CRUD + 项目设置粘贴 ID；**未做**扩展拉 `/author/notebooks` 下拉 | 项目 A → 文集 A（claim 测例） |
-
-**与掘金关系：** 掘金 J4「只消费已解析 taxonomy」与 S5a 同构；S5a 是**第一个真实消费者**，可验证合同，再开掘金分类/专栏。
-
-**产品诚实：** 在 S5b 完成前，简书投递文案/提示应承认「默认第一个文集」，禁止假绿「已按项目归栏」。
-
----
 
 ## 8. 修订记录
 
@@ -463,6 +427,6 @@ taxonomy Plan 消费 C0 的 job.taxonomy 形状；resolver 不进 adapter.delive
 | 2026-08-07 | **收尾：** `media/csdn-obs`；知乎/CSDN `deliver.test.js`；SW `delivery-guard`；扩展 **0.7.18** |
 | 2026-08-07 | **§9** 多模型评审 backlog（Act on A1–A6 + 单模型 S1–S9） |
 | 2026-08-07 | **§9 Act on 落地：** FEATURES JSON 对账；降级 note/complete 提示；`publish-runtime`+测；mediaProviderId+warnings；禁 draft→publish 升级；扩展 **0.7.19** |
-| 2026-08-08 | **§9.2 重梳：** S4 关闭；S1 收窄；S3 只做 key；S5→§9.4 两步桥接 taxonomy；落地序 S3→S2+S7→S8 |
-| 2026-08-08 | **§9.2/9.4 落地：** S3 key、S2/S7 transport、S8 仅草稿、S5a 简书 taxonomy；扩展 **0.7.20** |
-| 2026-08-08 | **S5b/T1 竖切 + 掘金 J1/J2：** 映射表/claim/API/项目设置；掘金 TransportSpec；扩展 **0.7.21** |
+| 2026-08-08 | **§9.2 重梳：** S4 关闭；S1 收窄；S3 只做 key；落地序 S3→S2+S7→S8 |
+| 2026-08-08 | **§9.2 落地：** S3 key、S2/S7 transport、S8 仅草稿；扩展 **0.7.20** |
+| 2026-08-08 | **掘金 J1/J2：** 掘金 TransportSpec；扩展 **0.7.21** |

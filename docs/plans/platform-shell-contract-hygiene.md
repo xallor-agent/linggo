@@ -1,5 +1,3 @@
-> 2026-12-07 退役说明：简书已从 1.5.0 全面移除。下文提及的简书代码路径、文集映射、计划与历史能力均已失效，不得据此恢复支持。
-
 > 历史设计记录：v1.0.0 已移除网页编辑平台。本文中的 Web/UI 操作步骤已被本地 Agent HTTP/CLI 工作流取代；当前产品入口见 [AGENT_SURFACE](../AGENT_SURFACE.md)。平台协议研究记录保留。
 
 # Plan：抽公共壳 · 修合同漂移 · 砍重复接线
@@ -37,7 +35,7 @@
 |----|------|------|------|
 | **H1** | complete 软提示双重拼接 | SW [`background.js`](../../apps/extension/background.js)：`note` 已含 `result.warnings`，又传 `warnings: result.warnings`；[`completeExtensionJob`](../../packages/application/src/extension.ts) 再 `note + warnings` → UI 可能重复图床提示 | 产品文案假重复 |
 | **H2** | deliver 前奏样板重复 | 知乎/CSDN/掘金各自：`applyMediaProvider` → 回填 md/html → `warnings: length ? … : undefined` | 接线漂移、漏 warnings |
-| **H3** | taxonomy 合同不诚实 | [`capabilities.js`](../../apps/extension/platforms/shared/capabilities.js) 默认 `taxonomy: false`；仅简书 `features.taxonomy: true`；掘金 deliver **已读** `job.taxonomy` 但旗标仍 false；claim [`resolveClaimTaxonomy`](../../packages/application/src/extension.ts) **仅 jianshu** | 侧栏/能力表撒谎；T2 易踩坑 |
+| **H3** | taxonomy 合同不诚实 | [`capabilities.js`](../../apps/extension/platforms/shared/capabilities.js) 默认 `taxonomy: false`；掘金 deliver **已读** `job.taxonomy` 但旗标仍 false | 侧栏/能力表撒谎；T2 易踩坑 |
 | **H4** | 降级文案双份 | application `best-effort-capabilities.ts` 与 extension `capabilities.js` 各有 `degradedPublishToDraftMessage`，无对账测例 | 文案静默分叉 |
 | **H5** | 掘金 index 仍偏胖（可选） | CSRF/brief/err/create+publish 仍在 [`juejin/index.js`](../../apps/extension/platforms/juejin/index.js) | 可维护性；非阻塞 H1–H4 |
 
@@ -48,7 +46,7 @@
 ```
 claim:
   resolveClaimTaxonomy → 仅对 features.taxonomy===true 的平台填 taxonomy
-  （今日：jianshu；掘金声明 taxonomy 后仍可不填，直到 T2）
+  （掘金声明 taxonomy 后仍可不填，直到 T2）
 
 deliver (zhihu/csdn/juejin):
   checkAuth / transport（平台自有）
@@ -93,9 +91,8 @@ complete (SW → API):
 
 1. 掘金 adapter：`features: { taxonomy: true }`。
 2. 文档：`types.js` / `AGENTS.md` — `features.taxonomy` =「deliver **会读** `job.taxonomy`」。
-3. claim：`resolveClaimTaxonomy` 保持 **jianshu-only**；掘金无映射时 omit taxonomy。
-4. 简书警告：项目设置可粘贴文集 ID（去掉「待接线」）。
-5. registry 测例断言 jianshu/juejin taxonomy true。
+3. 掘金无映射时 omit taxonomy。
+4. registry 测例断言 juejin taxonomy true。
 
 **退出：** 能力旗标与代码一致。
 

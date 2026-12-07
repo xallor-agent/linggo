@@ -26,7 +26,7 @@ linggo publish PREVIEW_ID --account ACCOUNT_REF --mode draft --request-id articl
 linggo status JOB_ID --json
 ```
 
-在扩展侧栏核对目标并点击一次确认。CLI 不能代替用户确认。分类/文集等发布参数由 Agent 通过 `--input params.json` 提供 `taxonomy` 对象。
+在扩展侧栏核对目标并点击一次确认。CLI 不能代替用户确认。分类/专栏等发布参数由 Agent 通过 `--input params.json` 提供 `taxonomy` 对象。
 
 `submitted` 是平台受理，不能当已公开；`outcome_unknown` 表示需要到平台核实最后操作。任务保存阶段证据和已知外部 ID。
 
