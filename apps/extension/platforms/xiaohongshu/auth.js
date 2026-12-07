@@ -6,8 +6,8 @@ export const XHS_HOME = "https://www.xiaohongshu.com/";
 export const XHS_ME_URL = "https://edith.xiaohongshu.com/api/sns/web/v2/user/me";
 
 const SETUP = {
-  setupUrl: "https://creator.xiaohongshu.com/",
-  actionLabel: "打开小红书",
+  setupUrl: XHS_HOME,
+  actionLabel: "打开小红书主站",
 };
 
 /**
@@ -24,37 +24,18 @@ export function interpretXiaohongshuMeResponse(input) {
     };
   }
   const { status, json } = input;
-  if (status === 401) {
-    return { ok: false, error: "not logged in — open xiaohongshu.com / creator and sign in" };
-  }
-  if (status === 403) {
-    return {
-      ok: false,
-      code: "probe_blocked",
-      error: "小红书探测被拦截，请打开小红书/创作者中心后刷新侧栏",
-      ...SETUP,
-    };
-  }
-  if (status < 200 || status >= 300) {
-    // HTML challenge / odd status — prefer blocked over fake need_login
-    if (status === 302 || status === 0) {
-      return {
-        ok: false,
-        code: "probe_blocked",
-        error: "小红书探测异常，请打开平台页后刷新",
-        ...SETUP,
-      };
-    }
-    return { ok: false, error: `auth HTTP ${status}` };
-  }
-  const user = json?.data;
-  if (!user || user.guest === true) {
-    return { ok: false, error: "not logged in — open xiaohongshu.com / creator and sign in" };
-  }
-  const name = user.nickname || user.name || user.red_id || user.user_id || user.userId;
-  const id = user.user_id || user.userId || user.red_id || name;
-  if (!name && !id) return { ok: false, error: "not logged in" };
-  return { ok: true, name: String(name || id), id: String(id || name) };
+  const blocked = error => ({ok:false,code:'probe_blocked',error,...SETUP});
+  const loggedOut = () => ({ok:false,error:'小红书主站会话未登录；创作后台登录不能代替主站会话'});
+  if(status===401)return loggedOut();
+  if(status<200||status>=300)return blocked('小红书主站检测未成功，请打开主站后重试');
+  if(!json||typeof json!=='object'||json.success===false||(typeof json.code==='number'&&json.code!==0))return blocked('小红书主站未返回有效账号信息，不能据此判断创作后台是否登录');
+  const user=json.data;
+  if(!user||typeof user!=='object'||Array.isArray(user))return blocked('小红书主站响应缺少账号信息');
+  if(user.guest===true)return loggedOut();
+  const id=user.user_id||user.userId||user.red_id;
+  if((typeof id!=='string'&&typeof id!=='number')||!String(id).trim())return blocked('小红书主站响应缺少稳定账号标识');
+  return {ok:true,id:String(id),name:String(user.nickname||user.name||id)};
+
 }
 
 /** @returns {Promise<import('../types.js').AuthResult>} */
@@ -63,6 +44,7 @@ export async function checkXiaohongshuAuth() {
     const res = await fetch(XHS_ME_URL, {
       method: "GET",
       credentials: "include",
+      signal: AbortSignal.timeout(10000),
       headers: {
         Accept: "application/json",
         Origin: "https://www.xiaohongshu.com",

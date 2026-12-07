@@ -15,7 +15,7 @@ export const xiaohongshu = {
   id: "xiaohongshu",
   name: "小红书",
   color: "#ff2442",
-  loginUrl: "https://creator.xiaohongshu.com/",
+  loginUrl: "https://www.xiaohongshu.com/",
   authMode: "browser",
   capabilities: ["detect"],
   hostPermissions: [
@@ -23,7 +23,7 @@ export const xiaohongshu = {
     "https://creator.xiaohongshu.com/*",
     "https://edith.xiaohongshu.com/*",
   ],
-  note: "可检登录；投递未接线（社区长文适配器私有：ProseMirror+签名）",
+  note: "仅检测主站登录，不能代表创作后台；投递未接线（社区长文适配器私有：ProseMirror+签名）",
 
   async checkAuth() {
     return checkXiaohongshuAuth();

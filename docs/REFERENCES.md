@@ -68,3 +68,7 @@ Record each rewrite:
 - **Default**: pins stay frozen.
 - **Bump when**: (1) we need a protocol/behavior the pin lacks; (2) security issue; (3) quarterly review says worth it.
 - **On bump**: new SHA → re-check LICENSE → update this table → never auto-merge upstream into `packages/`.
+
+## 小红书 Creator 调研（2026-12-07）
+
+已核对 xiaohongshu-mcp、xhs-cli、XHS_ALL_IN_ONE 和 Wechatsync 的固定版本及具体源码，见 [调研记录](plans/xiaohongshu-community-research.md)。状态为 research / partial，未接线 Creator 检测或发布，不宣称已对齐。仅修正现有主站响应分类和身份 fallback。

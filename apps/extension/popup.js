@@ -39,6 +39,7 @@ function renderPlatforms(states) {
 
     const status = document.createElement("div");
     status.className = "platform-status";
+    if(state.error)status.title=state.error;
     if (state.kind === "ok") {
       const features = p.features || {};
       const cred = state.publishCredentialStatus;
