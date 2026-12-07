@@ -1,4 +1,3 @@
-export function localReference(source){return !/^(?:https?:|data:)/i.test(source);}
 export function normalizeRelative(base,source){
  let raw;try{raw=decodeURIComponent(source.split('#')[0]);}catch{throw Error('图片路径编码无效：'+source);}
  raw=raw.replace(/\\/g,'/');
@@ -18,7 +17,15 @@ export async function resolveImage(fileHandle,source,roots){
   try{const candidate=await openAt(item.handle,parts);if(found&&!await found.isSameEntry(candidate))throw Error('图片目录映射冲突：'+source);found=candidate;}
   catch(e){if(e.name!=='NotFoundError'&&e.name!=='TypeMismatchError')throw e;}
  }
- if(!found)throw Error('未找到或未授权：'+source);return found.getFile();
+ if(!found)throw Object.assign(Error('未找到或未授权：'+source),{code:'ASSET_ACCESS',source});return found.getFile();
+}
+export async function directoryBinding(handle,fileHandle,source){
+ if(await handle.resolve(fileHandle))return {handle,prefix:''};
+ const normalized=source.replace(/\\/g,'/'),slash=normalized.lastIndexOf('/');
+ const prefix=slash<0?'':normalized.slice(0,slash+1);
+ let name;try{name=decodeURIComponent(prefix.split('/').filter(Boolean).at(-1)||'');}catch{throw Error('图片目录路径编码无效');}
+ if(!prefix||name==='..'||handle.name!==name)throw Error('请选择包含文章和图片的共同上级目录，或引用路径对应的图片目录');
+ return {handle,prefix};
 }
 export async function imageData(file){
  if(!file.size||file.size>20*1024*1024)throw Error('图片为空或超过 20 MiB：'+file.name);

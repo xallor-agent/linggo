@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Linggo 发布助手",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "Linggo 发布桥：检查登录并投递已适配内容（格式化由 Linggo 完成）。",
   "icons": {
     "16": "icons/transparent.png",

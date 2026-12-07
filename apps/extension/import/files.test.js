@@ -1,5 +1,11 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {normalizeRelative,resolveImage,imageData} from './files.js';
+import {normalizeRelative,resolveImage,imageData,directoryBinding} from './files.js';
+test('directory selection infers image prefix without a user mapping field',async()=>{
+ const ancestor={resolve:async()=>['docs','a.md']};assert.equal((await directoryBinding(ancestor,{},'../images/a.png')).prefix,'');
+ const images={name:'images',resolve:async()=>null};assert.equal((await directoryBinding(images,{},'../images/a.png')).prefix,'../images/');
+ await assert.rejects(directoryBinding({name:'other',resolve:async()=>null},{},'../images/a.png'),/共同上级目录/);
+ await assert.rejects(directoryBinding(images,{},'../../a.png'),/共同上级目录/);
+});
 test('relative paths use MD location, normalize parents, preserve directory identities',()=>{
  assert.deepEqual(normalizeRelative(['docs'],'../images/a%20b.png'),['images','a b.png']);
  assert.deepEqual(normalizeRelative(['docs'],'a/logo.png'),['docs','a','logo.png']);
