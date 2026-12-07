@@ -1,5 +1,5 @@
 import { ENDPOINT } from './identity.js';
-export const VERSION = '1.2.2';
+export const VERSION = '1.2.3';
 export function validEndpoint(value) {
   const url = new URL(value);
   if (url.protocol !== 'ws:' || url.hostname !== '127.0.0.1' || url.username || url.password || url.search || url.hash || url.pathname !== '/') {
