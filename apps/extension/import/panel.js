@@ -1,5 +1,5 @@
 import {parseMarkdown,rewriteMarkdown,richHtml} from './markdown.js';
-import {directoryBinding,resolveImage,imageData,loadDirectories,saveDirectories} from './files.js';
+import {planDirectoryAccess,findCoveringDirectory,directoryBinding,resolveImage,imageData,loadDirectories,saveDirectories} from './files.js';
 export function initImportPanel(send){
  const $=id=>document.getElementById(id);let target=null,fileHandle=null,prepared=null,roots=[],busy=false,cancelled=false,sessionId=null,pendingAccess=null;
  const message=(text,bad=false)=>{$('importStatus').textContent=text;$('importStatus').style.color=bad?'var(--bad)':'var(--muted)';};
@@ -7,18 +7,20 @@ export function initImportPanel(send){
  async function analyze(){
   prepared=null;pendingAccess=null;$('importAuthorize').hidden=true;$('importRun').disabled=true;if(!fileHandle)return;
   const file=await fileHandle.getFile();if(!/\.(md|markdown)$/i.test(file.name))throw Error('请选择 Markdown 文件');
-  const parsed=parseMarkdown(await file.text()),images=new Map(),missing=[];let bytes=file.size;
+  const parsed=parseMarkdown(await file.text()),plan=planDirectoryAccess(parsed.sources),images=new Map(),missing=[];let bytes=file.size;
+  $('importFile').textContent=file.name;
   for(const source of parsed.sources){
    if(/^https?:/i.test(source))continue;
    try{const data=/^data:/i.test(source)?source:await imageData(await resolveImage(fileHandle,source,roots));bytes+=data.length;if(bytes>100*1024*1024)throw Error('文档与图片超过 100 MiB');images.set(source,data);}
-   catch(e){missing.push(e.message);if(e.code==='ASSET_ACCESS'&&!pendingAccess)pendingAccess={source};}
+   catch(e){missing.push(e.message);if(e.code==='ASSET_ACCESS')pendingAccess={plan};}
   }
   $('importFile').textContent=file.name;
   if(missing.length){
    if(pendingAccess){
-    for(const root of roots)if(await root.handle.queryPermission({mode:'read'})!=='granted'){pendingAccess.root=root;break;}
+    const covering=await findCoveringDirectory(fileHandle,plan,roots);
+    if(covering&&covering.permission!=='granted')pendingAccess.root=covering.root;
     $('importAuthorize').hidden=false;
-    message(pendingAccess.root?'需要重新允许读取图片目录，授权后自动继续。':'需要读取文中图片。请选择包含文章和图片的共同上级目录，或图片路径对应的目录。');
+    message(pendingAccess.root?'需要恢复文章及全部图片所在目录的读取权限，授权后自动继续。':`已检查全部 ${plan.sources.length} 个本地图片引用。请选择${plan.ancestorLevels?'文档所在目录的上 '+plan.ancestorLevels+' 级共同目录':'文档所在目录'}，一次授权覆盖全部图片。`);
    }else message(missing.slice(0,4).join('\n'),true);
    return;
   }
@@ -32,7 +34,7 @@ export function initImportPanel(send){
    if(pending.root){if(await pending.root.handle.requestPermission({mode:'read'})!=='granted'){message('未获授权，点击继续授权后可重试。');return;}}
    else{
     const handle=await window.showDirectoryPicker({mode:'read'});
-    const binding=await directoryBinding(handle,fileHandle,pending.source);
+    const binding=await directoryBinding(handle,fileHandle,pending.plan);
     const old=await Promise.all(roots.map(r=>r.handle.isSameEntry(handle)));
     roots=roots.filter((_,i)=>!old[i]);roots.push(binding);await saveDirectories(roots);
    }

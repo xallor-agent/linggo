@@ -6,26 +6,47 @@ export function normalizeRelative(base,source){
 }
 async function openAt(root,parts){let dir=root;for(const segment of parts.slice(0,-1))dir=await dir.getDirectoryHandle(segment);return dir.getFileHandle(parts.at(-1));}
 export async function resolveImage(fileHandle,source,roots){
- let found=null;
+ let found=null,covered=false;
  for(const item of roots){
   if(await item.handle.queryPermission({mode:'read'})!=='granted')continue;
   const path=await item.handle.resolve(fileHandle);
   let parts;
   if(path)parts=normalizeRelative(path.slice(0,-1),source);
   else if(item.prefix&&source.replace(/\\/g,'/').startsWith(item.prefix))parts=normalizeRelative([],source.replace(/\\/g,'/').slice(item.prefix.length));
-  if(!parts?.length)continue;
+  if(!parts?.length)continue;covered=true;
   try{const candidate=await openAt(item.handle,parts);if(found&&!await found.isSameEntry(candidate))throw Error('图片目录映射冲突：'+source);found=candidate;}
   catch(e){if(e.name!=='NotFoundError'&&e.name!=='TypeMismatchError')throw e;}
  }
- if(!found)throw Object.assign(Error('未找到或未授权：'+source),{code:'ASSET_ACCESS',source});return found.getFile();
+ if(!found)throw Object.assign(Error((covered?'已授权目录内找不到图片：':'图片位于授权范围外：')+source),{code:covered?'ASSET_MISSING':'ASSET_ACCESS',source});return found.getFile();
 }
-export async function directoryBinding(handle,fileHandle,source){
- if(await handle.resolve(fileHandle))return {handle,prefix:''};
- const normalized=source.replace(/\\/g,'/'),slash=normalized.lastIndexOf('/');
- const prefix=slash<0?'':normalized.slice(0,slash+1);
- let name;try{name=decodeURIComponent(prefix.split('/').filter(Boolean).at(-1)||'');}catch{throw Error('图片目录路径编码无效');}
- if(!prefix||name==='..'||handle.name!==name)throw Error('请选择包含文章和图片的共同上级目录，或引用路径对应的图片目录');
- return {handle,prefix};
+export function planDirectoryAccess(sources){
+ const local=[...new Set(sources.filter(source=>! /^(?:https?:|data:)/i.test(source)))];
+ let ancestorLevels=0;
+ for(const source of local){
+  normalizeRelative([],source); // Reject absolute/invalid paths before any permission request.
+  const parts=decodeURIComponent(source.split('#')[0]).replace(/\\/g,'/').split('/'),stack=[];
+  for(const part of parts){if(!part||part==='.')continue;if(part==='..'&&stack.length&&stack.at(-1)!=='..')stack.pop();else stack.push(part);}
+  let up=0;while(stack[up]==='..')up++;ancestorLevels=Math.max(ancestorLevels,up);
+ }
+ return {sources:local,ancestorLevels};
+}
+async function coverage(handle,fileHandle,plan){
+ const path=await handle.resolve(fileHandle);
+ if(!path||!plan.sources.every(source=>normalizeRelative(path.slice(0,-1),source)?.length))return null;
+ return path.length-1-plan.ancestorLevels;
+}
+export async function findCoveringDirectory(fileHandle,plan,roots){
+ const candidates=[];
+ for(const root of roots){try{
+  const distance=await coverage(root.handle,fileHandle,plan);if(distance===null)continue;
+  const permission=await root.handle.queryPermission({mode:'read'});candidates.push({root,permission,distance});
+ }catch{/* An inaccessible or unrelated saved grant is not a reason to prompt for it. */}}
+ candidates.sort((a,b)=>Number(b.permission==='granted')-Number(a.permission==='granted')||a.distance-b.distance);
+ return candidates[0]||null;
+}
+export async function directoryBinding(handle,fileHandle,plan){
+ if(await coverage(handle,fileHandle,plan)===null)throw Error('选择的目录不能覆盖文章和全部图片，请选择共同上级目录');
+ return {handle,prefix:''};
 }
 export async function imageData(file){
  if(!file.size||file.size>20*1024*1024)throw Error('图片为空或超过 20 MiB：'+file.name);

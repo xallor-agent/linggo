@@ -1,6 +1,6 @@
 {
   "name": "@linggo/extension",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "private": true,
   "type": "module",
   "description": "Chrome MV3 bridge for BestEffort platforms (load unpacked in developer mode)",
