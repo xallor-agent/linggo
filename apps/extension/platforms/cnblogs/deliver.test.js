@@ -769,7 +769,7 @@ describe("cnblogs deliver (mocked)", () => {
     const ui = authResultToUiState(auth);
     assert.equal(ui.publishCredentialStatus, "none");
     assert.equal(ui.actionLabel, "配置令牌");
-    assert.notEqual(ui.detail, "可用 · 令牌失效");
+    assert.doesNotMatch(ui.detail, /令牌失效/);
   });
 
   it("rejects missing contentMarkdown from Linggo claim", async () => {

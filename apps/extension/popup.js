@@ -48,10 +48,10 @@ function renderPlatforms(states) {
       const draftOnly =
         cred === "none" ||
         (features.draft === true && features.publish !== true && !cred);
-      const base = state.detail || "可用";
+      const base = state.detail || "已登录";
       if (cred === "invalid") {
         status.classList.add("warn");
-        status.textContent = base.includes("令牌失效") ? base : "可用 · 令牌失效";
+        status.textContent = base.includes("令牌失效") ? base : `${base} · 令牌失效`;
       } else {
         status.classList.add("ok");
         if (detectOnly) {

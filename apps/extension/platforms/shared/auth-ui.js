@@ -3,7 +3,7 @@
  * Adapters must supply setupUrl for need_* / probe_* —
  * no shared platform default URL.
  *
- * Product states: 需登录 | 未开通 | 需重载 | 探测受阻 | 网络异常 | 可用(/仅草稿|/令牌失效|/仅登录检测).
+ * Product states: 需登录 | 未开通 | 需重载 | 探测受阻 | 网络异常 | 账号名（必要时补充仅草稿/令牌失效/仅登录检测）.
  * No「待确认」/ inconclusive — gray write probes are optimistic ready + PAT CTA.
  *
  * setupKind is display-only (summary / default CTA label). Business logic must use
@@ -21,12 +21,12 @@ export function authResultToUiState(result) {
     /** @type {import('../types.js').UiPlatformState} */
     const ui = {
       kind: "ok",
-      detail: who ? `可用 · ${who}` : "可用",
+      detail: who ? String(who) : "已登录",
     };
     if (cred) {
       ui.publishCredentialStatus = cred;
       if (cred === "invalid") {
-        ui.detail = "可用 · 令牌失效";
+        ui.detail = `${ui.detail} · 令牌失效`;
       }
       // Reuse action* (same as need_setup CTAs) — no parallel credentialAction* fields.
       if (result.actionLabel) ui.actionLabel = result.actionLabel;

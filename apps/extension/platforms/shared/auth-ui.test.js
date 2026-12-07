@@ -6,18 +6,18 @@ describe("authResultToUiState", () => {
   it("maps ok login", () => {
     assert.deepEqual(authResultToUiState({ ok: true, name: "王大祥", id: "x" }), {
       kind: "ok",
-      detail: "可用 · 王大祥",
+      detail: "王大祥",
     });
   });
 
-  it("maps present PAT without overriding 可用 detail", () => {
+  it("maps present PAT without overriding account name", () => {
     const ui = authResultToUiState({
       ok: true,
       name: "王大祥",
       publishCredentialStatus: "present",
     });
     assert.equal(ui.kind, "ok");
-    assert.equal(ui.detail, "可用 · 王大祥");
+    assert.equal(ui.detail, "王大祥");
     assert.equal(ui.publishCredentialStatus, "present");
   });
 
@@ -30,7 +30,7 @@ describe("authResultToUiState", () => {
       actionUrl: "https://account.cnblogs.com/settings/tokens",
     });
     assert.equal(ui.kind, "ok");
-    assert.equal(ui.detail, "可用 · 令牌失效");
+    assert.equal(ui.detail, "王大祥 · 令牌失效");
     assert.equal(ui.publishCredentialStatus, "invalid");
     assert.equal(ui.actionLabel, "重新配置");
     assert.equal(ui.actionUrl, "https://account.cnblogs.com/settings/tokens");
@@ -45,7 +45,7 @@ describe("authResultToUiState", () => {
       actionUrl: "https://account.cnblogs.com/settings/tokens",
     });
     assert.equal(ui.publishCredentialStatus, "none");
-    assert.equal(ui.detail, "可用 · 王大祥");
+    assert.equal(ui.detail, "王大祥");
     assert.equal(ui.actionLabel, "配置令牌");
     assert.equal(ui.actionUrl, "https://account.cnblogs.com/settings/tokens");
   });
