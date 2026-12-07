@@ -17,7 +17,8 @@
   },
   "dependencies": {
     "@linggo/db": "workspace:*",
-    "@linggo/formatter": "workspace:*"
+    "@linggo/formatter": "workspace:*",
+    "linkedom": "^0.18.11"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

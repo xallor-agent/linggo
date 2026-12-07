@@ -171,7 +171,7 @@ async function main() {
             let job;
             do {
                 job = await rpc(dir, 'job.get', { jobId: args[1] });
-                if (!['ready', 'executing'].includes(job.status) || Date.now() >= until)
+                if (!['ready', 'executing', ...(job.platform==='wechat_oa'?['submitted']:[])].includes(job.status) || Date.now() >= until)
                     return job;
                 await new Promise(r => setTimeout(r, 1000));
             } while (Date.now() <= until);

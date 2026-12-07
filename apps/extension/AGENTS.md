@@ -47,7 +47,7 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 - 简书：仅草稿；身份不能把 notebook ID 或昵称当用户 ID；文集选择属于明确发布参数。
 - 头条：平台受理结果是 submitted，不冒充已公开；凭据/页面挑战保留真实原因。
 - 小红书及其他未接线平台明确标为不支持投递。
-- 公众号 Official 不读取浏览器 Cookie，扩展不冒充已实现其投递。
+- 公众号 Official 不读取浏览器 Cookie；扩展按 authMode 分派已确认任务给本机 Official 执行器，复用任务合同，不将密钥传入浏览器。
 
 ## UI 与内容安全
 

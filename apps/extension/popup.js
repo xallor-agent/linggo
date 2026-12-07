@@ -5,7 +5,7 @@ let platformMeta=[],platformStates={},rowToast=null,bridgeConnected=false;
 const $=id=>document.getElementById(id);
 async function send(type,params={}){const r=await chrome.runtime.sendMessage({type,...params});if(!r?.ok)throw Error(r?.error||'后台未响应');return r.data;}
 const rpc=(method,params={})=>send('rpc',{method,params});
-const wechatSettings=initWechatSettings({rpc,changed:()=>renderPlatforms()});
+const wechatSettings=initWechatSettings({rpc,changed:()=>void safe(refreshPlatforms)()});
 const safe=fn=>async()=>{try{await fn();}catch(e){setFeedback(e.message,'bad');}};
 function setFeedback(text,kind='info'){$('feedback').textContent=text;$('feedback').className=text?'feedback '+kind:'feedback';}
 function openCnblogsPatDialog(){$('cnblogsPatDialog').classList.add('open');$('cnblogsPatDialog').setAttribute('aria-hidden','false');}
@@ -81,7 +81,7 @@ function renderPlatforms(states) {
       status.classList.add("warn");
       status.textContent = state.detail || "未开通";
     } else if (state.kind === "server") {
-      status.textContent = p.credentialConfig==='wechat' && wechatSettings.configured ? '凭证已验证 · 投递尚未接通' : state.detail || p.note || "服务端配置";
+      status.textContent = state.detail || p.note || '服务端配置';
     } else if (state.kind === "checking") {
       status.classList.add("muted");
       status.textContent = "检测中…";

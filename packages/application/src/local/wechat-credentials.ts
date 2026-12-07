@@ -15,6 +15,14 @@ export class WechatCredentials {
         const saved = this.read(instance);
         return { configured: !!saved, appId: saved?.appId || '', verifiedAt: saved?.verifiedAt || '' };
     }
+    async access(instance: string, expectedIdentity: string) {
+        const saved = this.read(instance);
+        if (!saved || saved.appId !== expectedIdentity) throw Error('公众号配置已改变，请重新选择账号并确认');
+        const response = await this.request('https://api.weixin.qq.com/cgi-bin/stable_token', {method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.timeout(15000),body:JSON.stringify({grant_type:'client_credential',appid:saved.appId,secret:saved.appSecret,force_refresh:false})});
+        const result = await response.json() as any;
+        if (!response.ok || result?.errcode || !result?.access_token) throw Error(result?.errcode===40164?'本机公网出口 IP 未加入微信白名单':result?.errcode===40125?'AppSecret 已失效，请修改配置':`公众号凭证不可用（${Number(result?.errcode)||'网络错误'}），请重新验证`);
+        return String(result.access_token);
+    }
     async save(instance: string, input: { appId?: string; appSecret?: string }) {
         if (this.saving) throw Error('正在验证，请稍候');
         const appId = String(input.appId || '').trim();

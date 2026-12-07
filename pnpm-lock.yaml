@@ -41,6 +41,9 @@ importers:
       '@linggo/formatter':
         specifier: workspace:*
         version: link:../formatter
+      linkedom:
+        specifier: ^0.18.11
+        version: 0.18.13
     devDependencies:
       '@types/node':
         specifier: ^22.10.2

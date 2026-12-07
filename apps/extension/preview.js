@@ -18,5 +18,6 @@ $('article').addEventListener('load',()=>{
 (async()=>{try{
  const preview=await read('preview.get',{previewId});const names={csdn:'CSDN',zhihu:'知乎',juejin:'掘金',jianshu:'简书',cnblogs:'博客园',toutiao:'头条号',wechat_oa:'微信公众号'};
  $('title').textContent=preview.title;document.title=preview.title+' · Linggo';$('platform').textContent=names[preview.platform]||preview.platform;
+ if(preview.platform==='wechat_oa')$('platform').textContent+=' · 首张图片用作封面';
  $('article').srcdoc=safeDocument(preview.previewHtml||preview.contentHtml);
  }catch(e){$('notice').hidden=false;$('notice').textContent=e.message;}})();

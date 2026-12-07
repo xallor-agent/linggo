@@ -20,14 +20,14 @@ async function refreshAccounts(){
 async function probeOne(platformId){
  const platform=getPlatform(platformId);if(!platform)throw Error('未知平台');
  if(busy&&platformCache.has(platformId))return platformCache.get(platformId);
- const row=await probePlatformAccount(platform,getCnblogsPatStatus);platformCache.set(platformId,row);return row;
+ const row=await probePlatformAccount(platform,getCnblogsPatStatus,async()=>rpc('wechat.config.get'));platformCache.set(platformId,row);return row;
 }
 async function collectAccounts(){
  const platforms=await Promise.all(PLATFORMS.map(p=>probeOne(p.id)));
  if(bridge.ready){await rpc('account.snapshot',{platforms});return rpc('platforms.list');}
  return {platforms};
 }
-async function drain(){if(busy||!bridge.ready)return;if(refreshing)await refreshing;if(busy)return;busy=true;try{const {jobs}=await rpc('jobs.list');for(const job of jobs||[])if(job.status==='ready'&&job.instanceId===bridge.instanceId)await executeJob(job,{rpc,storage,adapter:getPlatform(job.platform)});}finally{busy=false;}}
+async function drain(){if(busy||!bridge.ready)return;if(refreshing)await refreshing;if(busy)return;busy=true;try{const {jobs}=await rpc('jobs.list');for(const job of jobs||[])if(job.status==='ready'&&job.instanceId===bridge.instanceId){if(getPlatform(job.platform)?.authMode==='server')await rpc('wechat.execute',{jobId:job.jobId,executionKey:job.executionKey});else await executeJob(job,{rpc,storage,adapter:getPlatform(job.platform)});};}finally{busy=false;}}
 async function showPreview(previewId){await storage.set({selectedPreview:previewId});await chrome.tabs.create({url:chrome.runtime.getURL('preview.html')+'?previewId='+encodeURIComponent(previewId)});}
 async function message(msg,sender){
  const base=chrome.runtime.getURL('');assertUiOperation(msg,sender,chrome.runtime.id,base);
@@ -43,7 +43,7 @@ async function message(msg,sender){
  if(msg.type==='pat-save'){if(!sender.url.startsWith(base+'popup.html'))throw Error('仅设置页可保存凭证');await saveCnblogsPat(msg.value);return getCnblogsPatStatus();}
  if(msg.type==='rpc'){
   if(msg.method==='intent.confirm'){const result=await rpc(msg.method,msg.params);void drain().catch(e=>{bridge.error=e.message;});return result;}
-  return rpc(msg.method,msg.params);
+  const result=await rpc(msg.method,msg.params);if(msg.method==='wechat.config.save')await refreshAccounts();return result;
  }
  throw Error('未知操作');
 }

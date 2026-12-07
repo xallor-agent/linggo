@@ -32,3 +32,5 @@
 只有 CLI 可调用创建发布/重试用例。预览页只允许读取预览，侧栏负责一次确认/取消。详细失败与执行证据通过 status 返回，页面不重复呈现后台工作流。
 
 公众号配置：仅扩展身份可调用 wechat.config.get/save，按实例隔离；读取只返回 configured/appId/verifiedAt。save 使用服务端 stable_token 验证成功后保存，不创建任务、不推断发布权限。详见 [公众号官方凭证](plans/wechat-official-credentials.md)。
+
+公众号：预览首张 PNG/JPEG 图片作封面（每张正文图小于 1 MiB）；支持 draft / publish。扩展后台 wechat.execute 仅消费已确认的 jobId/executionKey，CLI 不能绕过确认。status/jobs 查询会刷新已受理公众号发布结果。

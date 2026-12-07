@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { openDb, type AppDb } from '@linggo/db';
 import { preparePreview } from './content.js';
 import { WechatCredentials } from './wechat-credentials.js';
+import { WechatApi, deliverWechat } from './wechat-delivery.js';
 export { collectContent } from './content.js';
 export type LocalContext = {
     role: 'cli' | 'extension';
@@ -26,13 +27,18 @@ export class LocalService {
     private dir: string;
     private inflight = new Map<string, Promise<any>>();
     private wechat: WechatCredentials;
+    private request: typeof fetch;
+    private officialRuns = new Set<string>();
+    private officialQueries = new Map<string, number>();
     readonly destinationId: string;
-    constructor({ dataDir }: {
+    constructor({ dataDir, request = fetch }: {
         dataDir: string;
+        request?: typeof fetch;
     }) {
         this.dir = dataDir;
         fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-        this.wechat = new WechatCredentials(dataDir);
+        this.request=request;
+        this.wechat = new WechatCredentials(dataDir,request);
         this.db = openDb(path.join(dataDir, 'local.db'));
         this.db.run('CREATE TABLE IF NOT EXISTS local_objects (kind TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(kind,id))');
         this.db.run('CREATE TABLE IF NOT EXISTS local_requests (client TEXT NOT NULL,id TEXT NOT NULL,input_hash TEXT NOT NULL,response TEXT NOT NULL,PRIMARY KEY(client,id))');
@@ -92,7 +98,7 @@ export class LocalService {
         }
     }
     disconnected(instanceId: string, sessionId: string) { for (const j of this.list('job'))
-        if (j.instanceId === instanceId && j.status === 'executing' && j.executionSession === sessionId) {
+        if (j.platform !== 'wechat_oa' && j.instanceId === instanceId && j.status === 'executing' && j.executionSession === sessionId) {
             j.status = 'outcome_unknown';
             j.error = '扩展连接中断，需核实平台结果';
             this.saveJob(j);
@@ -104,6 +110,16 @@ export class LocalService {
         switch (method) {
             case 'wechat.config.get': this.extension(c); return this.wechat.status(c.instanceId!);
             case 'wechat.config.save': this.extension(c); return this.wechat.save(c.instanceId!, p);
+            case 'wechat.execute': {
+                this.extension(c); const j=this.job(p,c);
+                if(j.platform!=='wechat_oa'||j.executionKey!==p.executionKey)fail('FORBIDDEN','Invalid official execution');
+                if(j.status!=='ready'||this.officialRuns.has(j.id))return j;
+                const state=this.wechat.status(c.instanceId!);
+                if(!state.configured||state.appId!==j.identity)fail('ACCOUNT_CHANGED','公众号配置已改变，请重新确认目标账号');
+                const permit=await this.dispatch('job.start',{jobId:j.id,executionKey:j.executionKey,identity:state.appId},c);
+                if(permit.allowed){this.officialRuns.add(j.id);void this.executeOfficial(j,c).finally(()=>this.officialRuns.delete(j.id));}
+                return this.job(p,c);
+            }
             case 'system.status': return { destinationId: this.destinationId, protocolVersion: '1.0', executing: this.list('job').filter(j => j.status === 'executing').length };
             case 'preview.create': {
                 if (c.role !== 'cli')
@@ -142,8 +158,20 @@ export class LocalService {
                 const key = id('job');
                 return this.saveJob({ ...intent, id: key, jobId: key, intentId: id('intent'), intentHash: hash(intent), title: preview.title, status: 'awaiting_confirmation', stages: [], createdAt: new Date().toISOString() });
             });
-            case 'jobs.list': return { jobs: this.list('job').filter(j => c.role === 'cli' || j.instanceId === c.instanceId) };
-            case 'job.get': return this.job(p, c);
+            case 'jobs.list': return { jobs: await Promise.all(this.list('job').filter(j => c.role === 'cli' || j.instanceId === c.instanceId).map(j=>j.platform==='wechat_oa'&&j.status==='submitted'?this.dispatch('job.get',{jobId:j.id},c):j)) };
+            case 'job.get': {
+                const j=this.job(p,c);
+                if(j.platform==='wechat_oa'&&j.status==='submitted'&&j.result?.publishId&&Date.now()-(this.officialQueries.get(j.id)||0)>5000){
+                    this.officialQueries.set(j.id,Date.now());
+                    try{
+                        const token=await this.wechat.access(j.instanceId,j.identity);
+                        const result=await new WechatApi(token,this.request).call('freepublish/get',{publish_id:j.result.publishId});
+                        if(result.publish_status===0&&result.article_id){j.status='published';j.result.articleId=result.article_id;j.result.articleUrl=result.article_detail?.item?.[0]?.article_url;delete j.error;this.saveJob(j);}
+                        else if([2,3,4,5,6].includes(result.publish_status)){j.status='failed';j.error='微信发布未完成：'+({2:'原创校验失败',3:'发布失败',4:'平台审核未通过',5:'文章已删除',6:'文章已被封禁'} as any)[result.publish_status];this.saveJob(j);}
+                    }catch{ /* Preserve submitted and known publish ID; queries never resubmit. */ }
+                }
+                return j;
+            }
             case 'intent.confirm': {
                 this.extension(c);
                 return this.db.transaction(() => {
@@ -274,6 +302,27 @@ export class LocalService {
                     fail('INVALID_INPUT', 'previewAutoShow must be boolean'); const next = { revision: current.revision + 1, previewAutoShow: p.previewAutoShow }; this.put('meta', 'config', next); return next; });
             }
             default: fail('UNKNOWN_METHOD', `Unknown method: ${method}`);
+        }
+    }
+    private async executeOfficial(job:RecordData,c:LocalContext){
+        let pending=false;
+        try{
+            const token=await this.wechat.access(job.instanceId,job.identity);
+            const preview=this.get('preview',job.previewId)!;
+            const receipt=await deliverWechat(new WechatApi(token,this.request),{title:preview.title,contentHtml:preview.contentHtml},job.mode,async(stage,evidence)=>{
+                if(stage==='request.started'){
+                    const current=this.job({jobId:job.id},c);
+                    if(current.stopRequested||current.status!=='executing')throw Error('已停止后续投递，已完成的平台操作保留');
+                    pending=true;
+                }
+                await this.dispatch('job.stage',{jobId:job.id,executionKey:job.executionKey,stage,evidence},c);
+                if(stage==='request.completed'||stage==='request.rejected')pending=false;
+            });
+            await this.dispatch('job.result',{jobId:job.id,executionKey:job.executionKey,...receipt},c);
+        }catch(e:any){
+            const current=this.job({jobId:job.id},c);
+            const draft=current.stages.find((x:any)=>x.stage==='draft.saved')?.evidence?.externalId;
+            await this.dispatch('job.result',{jobId:job.id,executionKey:job.executionKey,outcome:pending||e.uncertain?'outcome_unknown':'failed',error:e.message||'公众号投递失败',result:draft?{externalId:draft,draftId:draft}:null},c);
         }
     }
 }

@@ -10,8 +10,8 @@ export const wechatOa = {
   color: "#07c160",
   loginUrl: "https://mp.weixin.qq.com/",
   authMode: "server",
-  capabilities: [],
+  capabilities: ["draft", "publish"],
   hostPermissions: [],
   credentialConfig: "wechat",
-  note: "官方 API 凭证；当前版本尚未接通公众号投递",
+  note: "官方 API 凭证；支持草稿和发布，权限以微信账号为准",
 };
