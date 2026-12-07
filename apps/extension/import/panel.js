@@ -20,7 +20,7 @@ export function initImportPanel(send){
     const covering=await findCoveringDirectory(fileHandle,plan,roots);
     if(covering&&covering.permission!=='granted')pendingAccess.root=covering.root;
     $('importAuthorize').hidden=false;
-    message(pendingAccess.root?'需要恢复文章及全部图片所在目录的读取权限，授权后自动继续。':`已检查全部 ${plan.sources.length} 个本地图片引用。请选择${plan.ancestorLevels?'文档所在目录的上 '+plan.ancestorLevels+' 级共同目录':'文档所在目录'}，一次授权覆盖全部图片。`);
+    message(pendingAccess.root?'需要恢复文章及全部图片所在目录的读取权限，授权后自动继续。':plan.ancestorLevels?`图片引用涉及上级目录。授权窗口将从文档所在目录打开，请上移 ${plan.ancestorLevels} 级并确认共同目录。`:'需要读取文档旁的图片。授权窗口将打开在文档所在目录，确认当前文件夹即可。');
    }else message(missing.slice(0,4).join('\n'),true);
    return;
   }
@@ -33,7 +33,7 @@ export function initImportPanel(send){
   try{
    if(pending.root){if(await pending.root.handle.requestPermission({mode:'read'})!=='granted'){message('未获授权，点击继续授权后可重试。');return;}}
    else{
-    const handle=await window.showDirectoryPicker({mode:'read'});
+    const handle=await window.showDirectoryPicker({mode:'read',startIn:fileHandle});
     const binding=await directoryBinding(handle,fileHandle,pending.plan);
     const old=await Promise.all(roots.map(r=>r.handle.isSameEntry(handle)));
     roots=roots.filter((_,i)=>!old[i]);roots.push(binding);await saveDirectories(roots);

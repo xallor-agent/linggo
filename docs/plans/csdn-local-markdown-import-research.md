@@ -106,3 +106,13 @@ CSDN 平台行右侧增加紧凑展开按钮，复用现有卡片、输入控件
 浏览器不提供未授权文件的绝对路径，首次只能精确提示“文档所在目录/上 N 级共同目录”，不能凭空知道或代用户选择 A 的系统路径。选定后通过目录 handle.resolve(MD) 和全部引用路径校验覆盖范围；选择过窄的目录会拒绝并继续提示共同上级。合法范围内缺文件与缺权限分别报告，前者不再弹授权。
 
 测试覆盖 100 张图分布 B/C/D/E/G、混合 ../ 和路径归一化、已授权祖先选择、目录过窄、缺文件。隔离扩展浏览器 fixture 额外含 100 张子目录图片，共 101 个本地引用、102 个图片节点，目录选择计数保持一次，第二次导入复用授权。系统选择器回传由测试模拟，真实 CSDN 验收边界未变化。
+
+## 1.6.3：目录窗口绑定所选文档
+
+修正 1.6.2 未传 startIn 导致系统目录框可能打开在无关位置的问题：showDirectoryPicker({mode:'read', startIn:fileHandle})。规范规定文件句柄将起始位置定位至该文件父目录，Chromium FileSystemAccessManagerImpl 的 HandleTransferTokenAsDefaultDirectory 对文件调用 DirName。无需向扩展暴露真实磁盘路径即可完成这一步。
+
+同级图片首次授权：选择 MD → 系统目录窗口从 MD 所在目录开始 → 用户确认该文件夹 → 自动读取。已有有效目录授权时不打开目录框；已保存目录需要续权时 requestPermission。引用上级目录时仍需从起始目录上移相应层级选择，不承诺首次纯确认弹框可直接授权未知祖先。
+
+浏览器回归校验实际文件句柄 isSameEntry 与 picker 的 startIn/mode，覆盖同级和 ../ 多目录图片、权限复用与纯文字文档。测试替换系统选择器返回，因此证明传参及后续流程正确，不宣称已现场验证用户 Edge 的原生目录窗口。
+
+依据：[规范 startIn](https://wicg.github.io/file-system-access/#api-filepickeroptions-starting-directory)、[标准仓库 #373](https://github.com/WICG/file-system-access/issues/373#issuecomment-1147755501)、[Chromium 源码](https://github.com/chromium/chromium/blob/main/content/browser/file_system_access/file_system_access_manager_impl.cc)。
