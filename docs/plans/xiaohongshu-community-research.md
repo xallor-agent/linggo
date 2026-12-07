@@ -1,5 +1,21 @@
 # 小红书：登录错位与社区实现调研
 
+> 2026-12-07 补充审计：此前只看主分支源码，没有核对直接相关的 Issue/PR，结论不充分。1.4.3 仍把 CSS 登录入口与 INITIAL_STATE 同时作为必需条件，不能视为真实站点已修复。以下社区讨论修正先前判断；本次仅补充证据，不再次修改产品代码。
+
+## 直接相关的社区故障与修复讨论
+
+- [xiaohongshu-mcp #838](https://github.com/xpzouying/xiaohongshu-mcp/issues/838)：RedNote 用户报告扫码和持久会话有效、搜索正常，但单一 `.main-container .user .link-wrapper .channel` 选择器导致假阴性。其环境是 RedNote，不能直接宣称等于本用户国内主站环境。
+- [PR #859](https://github.com/xpzouying/xiaohongshu-mcp/pull/859)，head `3263198d6ed565d1a50060ac309b1bb05ce711ad`，本次查询为 open、未合并：明确提出 CSS 未命中时读取页面 userInfo 回退，并报告 Windows/headless Chrome 测试。与 Linggo 当前“CSS 必须命中”的实现矛盾，是已知设计问题的直接依据；作者报告不等于我们已完成现场验收。
+- [xhs-cli PR #12](https://github.com/jackwener/xhs-cli/pull/12)，head `a1a7d51324815cce6d28a5c1640fed243dbc9613`，2026-06-03 创建、2026-07-12 关闭且未合并：作者报告页面已无 INITIAL_STATE，whoami 等读取超时，改为 `page.expect_response` 捕获页面自己发出的签名 XHR；whoami 对应 GET /api/sns/web/v2/user/me。已读实际 diff 与测试。没有查到解释关闭原因的 review/comments，不能称为官方采纳或当前全站必然如此；但足以否定“这个私有变量在所有页面永久稳定”的无证据假设。
+- [PR #906](https://github.com/xpzouying/xiaohongshu-mcp/pull/906)，本次查询 open、未合并：海外 IP 导致 explore/profile 被带到 rednote，选择搜索页并共用页面状态判定。说明路径/域名变化必须看实际会话，不能拿同一个 selector 或 URL 作永久登录合同。
+- [Issue #919](https://github.com/xpzouying/xiaohongshu-mcp/issues/919)：创作者后台不再下发旧 cookie 的报告；[PR #913](https://github.com/xpzouying/xiaohongshu-mcp/pull/913) 于 2026-11-23 合并（`800019ecb1d8e2da380a05bb6ea30b8df9522d91`），取消旧 cookie 门槛，转为一次导航到发布页、等待 SSO、验证可见上传区域及文件控件。[PR #920](https://github.com/xpzouying/xiaohongshu-mcp/pull/920) 是同症状备选，closed、未合并。当前主分支 creator_session.go 已体现 #913 控制流。
+
+### 修正后的结论
+
+产品上只有一个当前账号事实；页面变量、DOM 选择器、Cookie 名称只是获取它的手段，不应当作跨版本保证。主站与 Creator 需要分别验证可用性，但不能断言永远是两套完全独立 cookie：#919 描述了 Creator 复用 web_session 的环境。此前“独立会话”的说法过于绝对，应表述为“主站登录成功不足以证明 Creator 发布入口可用”。
+
+优先验证页面自身实际 user/me 响应是否可稳定观察，再按真实数据决定是否保留页面状态兼容；不是重新独立 fetch 同一个接口。统一账号摘要由扩展管理，导航无需分别实现登录逻辑。Creator 则按已合并 #913 的发布入口就绪控制流核验。当前未获得用户 Edge 的实际 DOM/变量/响应，所以不能宣布下一种技术路径一定解决该用户问题，也不应继续根据合成 fixture 盲目发版。
+
 核对日期：2026-12-07。本轮是源码级调研及主站探测错误分类修正；不是 Creator 投递已接通的声明。
 
 ## 截图能证明什么
