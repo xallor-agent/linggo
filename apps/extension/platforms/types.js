@@ -13,7 +13,7 @@
  *   - server: credentials live on Linggo API (e.g. WeChat OA)
  *   - none: listed in UI only; no detector yet
  *
- * @typedef {'detect' | 'draft' | 'publish'} PlatformCapability
+ * @typedef {'detect' | 'draft' | 'publish' | 'manage'} PlatformCapability
  *
  * @typedef {Object} PlatformFeatures
  * @property {boolean} detect
@@ -68,7 +68,7 @@
  * @property {string} title
  * @property {string} contentHtml
  * @property {string} [contentMarkdown]  CSDN saveArticle.markdowncontent / juejin mark_content
- * @property {'draft' | 'publish' | string} [deliveryMode]
+ * @property {'draft' | 'publish' | 'manage' | string} [deliveryMode]
  * @property {string} clientDeliveryKey  claim SoT: jobId:attempts:outboxId (required for SW guard)
  * @property {DeliveryTaxonomy} [taxonomy]  pre-resolved by application; adapter must not list/resolve projects
  *

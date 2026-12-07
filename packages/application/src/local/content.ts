@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {wechatOptions,type WechatOptions} from './wechat-options.js';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {lookup} from 'node:dns/promises';
@@ -14,7 +15,7 @@ import {
 export const MAX_ASSET_BYTES=20*1024*1024;
 export const MAX_CONTENT_BYTES=100*1024*1024;
 export interface ContentAsset {source:string;base64:string;mime:string}
-export interface ContentInput {title:string;bodyMarkdown:string;sourceRef?:string;platform?:string;assets?:ContentAsset[]}
+export interface ContentInput {title:string;bodyMarkdown:string;sourceRef?:string;platform?:string;assets?:ContentAsset[];wechat?:WechatOptions}
 function fail(code:string,message:string):never {throw Object.assign(new Error(message),{code});}
 function hash(bytes:Buffer|string):string{return createHash('sha256').update(bytes).digest('hex');}
 function imageMime(bytes:Buffer):string {
@@ -64,13 +65,13 @@ async function remoteImage(source:string,depth=0):Promise<Buffer> {
  return reply.location?remoteImage(reply.location,depth+1):reply.bytes!;
 }
 
-export async function collectContent(filePath:string,options:{title?:string;assetRoot?:string}={}):Promise<ContentInput> {
+export async function collectContent(filePath:string,options:{title?:string;assetRoot?:string;cover?:string}={}):Promise<ContentInput> {
  const file=await fs.realpath(path.resolve(filePath));
  if((await fs.stat(file)).size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','文章超过内容包限制');
  const bodyMarkdown=await fs.readFile(file,'utf8');
  const root=await fs.realpath(options.assetRoot?path.resolve(options.assetRoot):path.dirname(file));
  const assets:ContentAsset[]=[];let size=Buffer.byteLength(bodyMarkdown);
- for(const source of contentImageSources(bodyMarkdown)) {
+ for(const source of new Set([...contentImageSources(bodyMarkdown),...(options.cover?[options.cover]:[])])) {
   if(isRemote(source)||isData(source))continue;
   if(/^[a-z][a-z0-9+.-]*:/i.test(source)||path.isAbsolute(source))fail('ASSET_PATH_UNSAFE','素材须为授权根内相对路径');
   let decoded:string;try{decoded=decodeURIComponent(source.split('#')[0]!);}catch{fail('ASSET_PATH_UNSAFE','素材路径编码无效');}
@@ -88,6 +89,7 @@ export async function collectContent(filePath:string,options:{title?:string;asse
 export async function preparePreview(input:ContentInput,dataDir:string) {
  if(typeof input.title!=='string'||!input.title.trim()||typeof input.bodyMarkdown!=='string')fail('INVALID_INPUT','缺少标题或 Markdown 正文');
  const platform=input.platform||'stub';
+ const wechat=platform==='wechat_oa'?wechatOptions(input.wechat):undefined;
  const supported=['stub','csdn','zhihu','wechat_oa','juejin','jianshu','cnblogs','toutiao','xiaohongshu'];
  if(!supported.includes(platform))fail('UNSUPPORTED_PLATFORM','不支持的平台');
  let size=Buffer.byteLength(input.bodyMarkdown);if(size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','内容包超过 100 MiB');
@@ -96,13 +98,14 @@ export async function preparePreview(input:ContentInput,dataDir:string) {
  const mapping:Record<string,string>={};
  const assets:Array<{source:string;hash:string;mime:string;size:number}>=[];
  const assetDir=path.join(dataDir,'assets');await fs.mkdir(assetDir,{recursive:true,mode:0o700});
- for(const source of contentImageSources(input.bodyMarkdown)) {
+ for(const source of new Set([...contentImageSources(input.bodyMarkdown),...(wechat?.cover?[wechat.cover]:[])])) {
   const suppliedAsset=supplied.get(source);
   const bytes=suppliedAsset?decode(suppliedAsset.base64,suppliedAsset.mime):isData(source)?dataImage(source):isRemote(source)?await remoteImage(source):fail('ASSET_MISSING',`缺少素材：${source}`);
   const mime=imageMime(bytes);size+=bytes.length;if(size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','内容包超过 100 MiB');
   const sha=hash(bytes);await fs.writeFile(path.join(assetDir,sha),bytes,{flag:'wx',mode:0o600}).catch((e:NodeJS.ErrnoException)=>{if(e.code!=='EEXIST')throw e;});
   mapping[source]=`data:${mime};base64,${bytes.toString('base64')}`;assets.push({source,hash:sha,mime,size:bytes.length});
  }
+ if(wechat?.cover)wechat.cover=mapping[wechat.cover];
  const bodyMarkdown=freezeMarkdownImages(input.bodyMarkdown,mapping);
  const base={title:input.title.trim(),bodyMarkdown};
  let title=base.title,contentMarkdown=bodyMarkdown,contentHtml='';
@@ -121,8 +124,8 @@ export async function preparePreview(input:ContentInput,dataDir:string) {
  const warnings:string[]=[];
  if(title!==base.title)warnings.push('标题已按平台长度限制截断，请核对预览');
  if(/<\s*(script|iframe|form|object|embed|video|audio|svg)\b/i.test(contentHtml))fail('CONTENT_UNSUPPORTED','正文含不支持的活动内容，请在 Agent 中移除后重新预览');
- const artifactHash=hash(JSON.stringify({platform,title,contentMarkdown,contentHtml,assets:assets.map(a=>a.hash),formatterVersion:'local-1'}));
- const result={platform,title,sourceMarkdown:input.bodyMarkdown,sourceRef:input.sourceRef,sourceHash:hash(input.bodyMarkdown),bodyMarkdown,contentMarkdown,contentHtml,previewHtml,artifactHash,assets,warnings,formatterVersion:'local-1'};
+ const artifactHash=hash(JSON.stringify({platform,title,contentMarkdown,contentHtml,assets:assets.map(a=>a.hash),formatterVersion:'local-1',wechat}));
+ const result={platform,title,sourceMarkdown:input.bodyMarkdown,sourceRef:input.sourceRef,sourceHash:hash(input.bodyMarkdown),bodyMarkdown,contentMarkdown,contentHtml,previewHtml,artifactHash,assets,warnings,formatterVersion:'local-1',...(wechat?{wechat}:{})};
  if(Buffer.byteLength(JSON.stringify(result))>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','完整预览包超过 100 MiB，请减少图片大小');
  return result;
 }

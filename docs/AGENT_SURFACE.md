@@ -25,7 +25,7 @@
 
 修改请求使用 `--request-id`。复杂参数通过 `--input file.json` 或 `--input -`，不把正文拼入 shell。输出为单个 JSON，`ok` 表示命令受理/查询成功，具体状态在 data；日志写 stderr。
 
-当前结果有 awaiting_confirmation、ready、executing、drafted、submitted、published、failed、outcome_unknown、cancelled。平台状态以真实回执为准，账号身份无可靠依据时停止，不以昵称放行。AI 审核、Linggo 自有账号和付费命令未提供。
+当前结果有 awaiting_confirmation、ready、executing、drafted、submitted、published、failed、outcome_unknown、cancelled、completed（管理操作完成）。平台状态以真实回执为准，账号身份无可靠依据时停止，不以昵称放行。AI 审核、Linggo 自有账号和付费命令未提供。
 
 本机 IPC 仅当前用户客户端凭据可用；扩展 WS 限定 Linggo 扩展来源，首次本机注册后使用会话认证。首次连接授予此用户工作区预览读取权限；账号与任务按扩展实例绑定，平台写仍要求单次确认与执行许可。
 
@@ -34,3 +34,11 @@
 公众号配置：仅扩展身份可调用 wechat.config.get/save，按实例隔离；读取只返回 configured/appId/verifiedAt。save 使用服务端 stable_token 验证成功后保存，不创建任务、不推断发布权限。详见 [公众号官方凭证](plans/wechat-official-credentials.md)。
 
 公众号：预览首张 PNG/JPEG 图片作封面（每张正文图小于 1 MiB）；支持 draft / publish。扩展后台 wechat.execute 仅消费已确认的 jobId/executionKey，CLI 不能绕过确认。status/jobs 查询会刷新已受理公众号发布结果。
+
+## 公众号文章管理（1.4.0）
+
+所有命令带 `--account REF --json`。`wechat draft list|get|count` 与 `wechat article list|get` 是读取；list 支持 --offset/--count，get 用 --id。
+
+`wechat draft create --previews ID1,ID2`、`draft update --id MEDIA --index 0 --preview ID`、`draft delete --id MEDIA`、`draft publish --id MEDIA`、`article delete --id ARTICLE --index 1`（整组须 --all）及 `wechat preview send --id MEDIA --openid ID`（或 --wxname）创建一次确认任务。修改/删除前读取并冻结目标，在执行前核对内容；目标改变须重新准备。所有写入使用稳定 request-id；完成状态为 drafted/submitted/completed，错误不自动重试。
+
+preview 追加 --cover（文章目录内相对文件）、--author、--digest、--source-url、--comments true|false、--fans-only true|false、--article-type news|newspic。结构化输入等价于 wechat 对象；数据冻结进入 artifactHash。详见 [完整范围与社区依据](plans/wechat-community-parity.md)。

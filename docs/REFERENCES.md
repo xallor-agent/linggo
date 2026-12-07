@@ -15,6 +15,12 @@ Pin SHAs after first successful `scripts/clone-references.ps1`. Update this tabl
 | `openclaw` | https://github.com/openclaw/openclaw | main | _(clone when needed)_ | verify | Notify / channel patterns only | Use as SSOT / cron / state machine |
 | `pipepost` | https://github.com/DenSul/pipepost | main | _(clone when needed)_ | verify | Pipeline step naming | Import whole pipeline |
 
+## 公众号文章管理参考（2026-12-07）
+
+- baoyu-skills（MIT），SHA `bf1ff076e25f8da4a339eb1c8cf03361fea5ea4c`：实际阅读 `skills/baoyu-post-to-wechat/scripts/wechat-api.ts`、`wechat-image-processor.ts`。
+- WxJava（Apache-2.0），SHA `d9bd1bc136142641d1bdedb91f1e186c974375a9`：实际阅读 Draft/FreePublish/MassMessage ServiceImpl。
+- 具体映射、差异和测试见 [公众号社区对照](plans/wechat-community-parity.md)。未引入参考目录运行时依赖，不宣称图片处理全面对齐。
+
 ## Copy log
 
 Record each rewrite:
@@ -46,6 +52,8 @@ Record each rewrite:
 | 2026-08-08 | wechatsync adapter `icon` favicon URLs (zhihu/csdn/juejin/cnblogs/weixin/bilibili + site favicons for jianshu/xhs/toutiao) | apps/extension/icons/platforms/* + platforms/shared/platform-icons.js | asset download | **Not** inventing glyphs; binary favicons only (no GPL JS). Private-adapter icons unavailable → public site favicon. |
 | 2026-08-03 | wechatsync zhihu (style strip / empty blocks / compactHtml **intent**) | packages/formatter zhihu-html | **partial / incorrect first pass** | First pass used string chunk-split “compact” and claimed alignment; **not** TreeWalker-equivalent. Corrected 2026-08-03 evening: linkedom DOM TreeWalker + empty-block rules in `shared/dom-preprocess.ts`. Mermaid `alt/data-caption="mermaid"` was a product bug (fence lang ≠ caption); fixed to empty. |
 | 2026-08-03 | wechatsync content-processor compactHtml / removeEmptyLines / removeEmptyDivs | packages/formatter/src/shared/dom-preprocess.ts | clean-room rewrite (DOM via linkedom) | Same control flow as extension TreeWalker; GPL source not vendored |
+
+| 2026-12-07 | baoyu wechat-api uploadImagesInHtml / publishToDraft / htmlToPlainText；WxJava Draft/FreePublish/MassMessage ServiceImpl | application/local/wechat-delivery.ts、wechat-management.ts | behavior reference / partial parity | 契约测试覆盖参数映射、HTTP 方法、明确 errcode=0、段落换行、图片分支；修正此前 plain textContent 合并段落与空响应误报成功的问题。保留本机冻结、一次确认、失败停止；未复制源码、未实现 baoyu 自动压缩/全部功能。 |
 
 ## Rules
 

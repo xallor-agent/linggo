@@ -5,6 +5,7 @@ import { openDb, type AppDb } from '@linggo/db';
 import { preparePreview } from './content.js';
 import { WechatCredentials } from './wechat-credentials.js';
 import { WechatApi, deliverWechat } from './wechat-delivery.js';
+import {readWechat,normalizeAction,prepareAction,actionSummary,executeAction} from './wechat-management.js';
 export { collectContent } from './content.js';
 export type LocalContext = {
     role: 'cli' | 'extension';
@@ -21,7 +22,7 @@ function stable(v: any): string { if (Array.isArray(v))
 function fail(code: string, message: string): never { throw Object.assign(new Error(message), { code }); }
 function required(v: unknown, label: string): string { if (typeof v !== 'string' || !v.trim() || v.length > 512)
     fail('INVALID_INPUT', `${label} is required`); return v; }
-const terminal = ['drafted', 'published', 'submitted', 'failed', 'cancelled', 'simulated'];
+const terminal = ['drafted', 'published', 'submitted', 'failed', 'cancelled', 'simulated', 'completed'];
 export class LocalService {
     private db: AppDb;
     private dir: string;
@@ -106,8 +107,26 @@ export class LocalService {
     async dispatch(method: string, p: RecordData = {}, c: LocalContext): Promise<any> {
         if (!c || !['cli', 'extension'].includes(c.role))
             fail('FORBIDDEN', 'Authenticated client required');
-        if (c.role !== 'cli' && ['publish.create', 'job.retry'].includes(method)) fail('FORBIDDEN', 'CLI workflow required');
+        if (c.role !== 'cli' && ['publish.create', 'job.retry','wechat.read','wechat.action.create'].includes(method)) fail('FORBIDDEN', 'CLI workflow required');
         switch (method) {
+            case 'wechat.read': {
+                const account=this.officialAccount(p.accountRef);
+                const token=await this.wechat.access(account.instanceId,account.identity);
+                return readWechat(new WechatApi(token,this.request),p);
+            }
+            case 'wechat.action.create': return this.mutate(p,c,method,(prepared)=>{
+                const {account,action,previews}=prepared;
+                const mode=action.operation==='draft.create'?'draft':action.operation==='draft.publish'?'publish':'manage';
+                const intent={platform:'wechat_oa',accountRef:account.accountRef,identity:account.identity,instanceId:account.instanceId,destinationId:this.destinationId,mode,action,previewRefs:previews.map((x:RecordData)=>({id:x.id,hash:x.artifactHash}))};
+                const key=id('job');return this.saveJob({...intent,id:key,jobId:key,intentId:id('intent'),intentHash:hash(intent),...actionSummary(action),title:action.targetTitle||previews.map((x:RecordData)=>x.title).join(' / '),status:'awaiting_confirmation',stages:[],createdAt:new Date().toISOString()});
+            },async()=>{
+                const account=this.officialAccount(p.accountRef),action=normalizeAction(p);
+                if(!account.capabilities.includes('manage'))fail('EXTENSION_UPDATE_REQUIRED','请重新加载支持文章管理的新版扩展');
+                const previews=(action.previewIds||[]).map((key:string)=>{const preview=this.get('preview',key);if(!preview||preview.platform!=='wechat_oa')fail('NOT_FOUND','公众号预览不存在');return preview;});
+                const token=await this.wechat.access(account.instanceId,account.identity);
+                Object.assign(action,await prepareAction(new WechatApi(token,this.request),action));
+                return {account,action,previews};
+            });
             case 'wechat.config.get': this.extension(c); return this.wechat.status(c.instanceId!);
             case 'wechat.config.save': this.extension(c); return this.wechat.save(c.instanceId!, p);
             case 'wechat.execute': {
@@ -138,7 +157,7 @@ export class LocalService {
                 this.extension(c);
                 if (!Array.isArray(p.platforms) || p.platforms.length > 50)
                     fail('INVALID_INPUT', 'Invalid platform snapshot');
-                const platforms = p.platforms.map((a: RecordData) => { const platform = required(a.platform, 'platform'); const identity = typeof a.identity === 'string' ? a.identity : ''; return { platform, name: String(a.name || platform), identity, displayName: String(a.displayName || ''), available: a.available === true && !!identity, capabilities: Array.isArray(a.capabilities) ? a.capabilities.filter((x: string) => ['draft', 'publish'].includes(x)) : [], error: typeof a.error === 'string' ? a.error : undefined, loginUrl: typeof a.loginUrl === 'string' ? a.loginUrl : undefined, instanceId: c.instanceId, accountRef: 'account_' + hash([this.destinationId, c.instanceId, platform, identity]).slice(0, 24), observedAt: new Date().toISOString() }; });
+                const platforms = p.platforms.map((a: RecordData) => { const platform = required(a.platform, 'platform'); const identity = typeof a.identity === 'string' ? a.identity : ''; return { platform, name: String(a.name || platform), identity, displayName: String(a.displayName || ''), available: a.available === true && !!identity, capabilities: Array.isArray(a.capabilities) ? a.capabilities.filter((x: string) => ['draft', 'publish','manage'].includes(x)) : [], error: typeof a.error === 'string' ? a.error : undefined, loginUrl: typeof a.loginUrl === 'string' ? a.loginUrl : undefined, instanceId: c.instanceId, accountRef: 'account_' + hash([this.destinationId, c.instanceId, platform, identity]).slice(0, 24), observedAt: new Date().toISOString() }; });
                 this.put('accounts', c.instanceId!, { platforms });
                 return { platforms };
             }
@@ -150,6 +169,7 @@ export class LocalService {
                 const account = this.list('accounts').flatMap(x => x.platforms).find(a => a.accountRef === p.accountRef);
                 if (!account || account.platform !== preview.platform)
                     fail('ACCOUNT_REQUIRED', 'Select a matching platform account');
+                if(preview.platform==='wechat_oa'&&Object.keys(preview.wechat||{}).length&&!account.capabilities.includes('manage'))fail('EXTENSION_UPDATE_REQUIRED','文章参数需要新版预览，请重新加载扩展');
                 if (c.role === 'extension' && account.instanceId !== c.instanceId)
                     fail('FORBIDDEN', 'Account bound to another extension');
                 if (!['draft', 'publish'].includes(p.mode) || !account.capabilities.includes(p.mode))
@@ -213,16 +233,17 @@ export class LocalService {
                     if (!p.identity || p.identity !== j.identity)
                         fail('ACCOUNT_CHANGED', 'Account identity mismatch');
                     const account = this.get('accounts', c.instanceId!)?.platforms.find((a: RecordData) => a.accountRef === j.accountRef);
-                    if (!account?.available || !account.capabilities.includes(j.mode))
+                    if (!account?.available || !account.capabilities.includes(j.action?'manage':j.mode))
                         fail('ACCOUNT_UNAVAILABLE', 'Account or requested mode unavailable');
-                    const preview = this.get('preview', j.previewId);
-                    if (!preview || preview.artifactHash !== j.artifactHash)
+                    const preview = j.previewId?this.get('preview', j.previewId):undefined;
+                    if (j.action ? !j.previewRefs.every((ref:RecordData)=>this.get('preview',ref.id)?.artifactHash===ref.hash) : !preview || preview.artifactHash !== j.artifactHash)
                         fail('VERSION_CONFLICT', 'Frozen artifact unavailable');
                     j.status = 'executing';
                     j.executionSession = c.sessionId;
                     delete j.blockedReason;
                     this.saveJob(j);
-                    return { allowed: true, job: { ...j, delivery: { jobId: j.id, platform: j.platform, title: preview.title, contentHtml: preview.contentHtml, contentMarkdown: preview.contentMarkdown, deliveryMode: j.mode, taxonomy: j.taxonomy, clientDeliveryKey: j.executionKey, expectedIdentity: j.identity, strict: true } } };
+                    if(j.action)return {allowed:true,job:j};
+                    return { allowed: true, job: { ...j, delivery: { jobId: j.id, platform: j.platform, title: preview!.title, contentHtml: preview!.contentHtml, contentMarkdown: preview!.contentMarkdown, deliveryMode: j.mode, taxonomy: j.taxonomy, clientDeliveryKey: j.executionKey, expectedIdentity: j.identity, strict: true } } };
                 });
             }
             case 'job.block': {
@@ -258,8 +279,10 @@ export class LocalService {
                     const j = this.job(p, c);
                     if (j.executionKey !== p.executionKey)
                         fail('FORBIDDEN', 'Execution key mismatch');
-                    if (!['drafted', 'published', 'submitted', 'failed', 'outcome_unknown'].includes(p.outcome))
+                    if (!['drafted', 'published', 'submitted', 'failed', 'outcome_unknown','completed'].includes(p.outcome))
                         fail('INVALID_INPUT', 'Invalid outcome');
+                    if(p.outcome==='completed'&&j.mode!=='manage')fail('INVALID_RECEIPT','Only management actions can complete');
+                    if(j.mode==='manage'&&['drafted','submitted','published'].includes(p.outcome))fail('INVALID_RECEIPT','Invalid management outcome');
                     const receipt = { outcome: p.outcome, result: p.result || null, error: p.error || null };
                     const receiptHash = hash(receipt);
                     if (j.receiptHash === receiptHash)
@@ -272,7 +295,7 @@ export class LocalService {
                         fail('INVALID_RECEIPT', 'Public target cannot silently become draft');
                     if (j.mode === 'draft' && ['published', 'submitted'].includes(p.outcome))
                         fail('INVALID_RECEIPT', 'Draft target cannot become public');
-                    if (['drafted', 'published', 'submitted'].includes(p.outcome) && !p.result?.externalId)
+                    if (['drafted', 'published', 'submitted','completed'].includes(p.outcome) && !p.result?.externalId)
                         fail('INVALID_RECEIPT', 'Platform result requires external ID');
                     j.status = p.outcome;
                     j.result = p.result || null;
@@ -304,12 +327,16 @@ export class LocalService {
             default: fail('UNKNOWN_METHOD', `Unknown method: ${method}`);
         }
     }
+    private officialAccount(ref:string){
+        const account=this.list('accounts').flatMap(x=>x.platforms).find(x=>x.accountRef===ref);
+        if(!account||account.platform!=='wechat_oa'||!account.available)fail('ACCOUNT_REQUIRED','请选择已连接的公众号账号');
+        return account;
+    }
     private async executeOfficial(job:RecordData,c:LocalContext){
         let pending=false;
         try{
             const token=await this.wechat.access(job.instanceId,job.identity);
-            const preview=this.get('preview',job.previewId)!;
-            const receipt=await deliverWechat(new WechatApi(token,this.request),{title:preview.title,contentHtml:preview.contentHtml},job.mode,async(stage,evidence)=>{
+            const stage=async(stage:string,evidence:RecordData)=>{
                 if(stage==='request.started'){
                     const current=this.job({jobId:job.id},c);
                     if(current.stopRequested||current.status!=='executing')throw Error('已停止后续投递，已完成的平台操作保留');
@@ -317,7 +344,9 @@ export class LocalService {
                 }
                 await this.dispatch('job.stage',{jobId:job.id,executionKey:job.executionKey,stage,evidence},c);
                 if(stage==='request.completed'||stage==='request.rejected')pending=false;
-            });
+            };
+            const api=new WechatApi(token,this.request);
+            const receipt=job.action?await executeAction(api,job.action,job.previewRefs.map((ref:RecordData)=>this.get('preview',ref.id)),stage):await deliverWechat(api,this.get('preview',job.previewId) as any,job.mode,stage);
             await this.dispatch('job.result',{jobId:job.id,executionKey:job.executionKey,...receipt},c);
         }catch(e:any){
             const current=this.job({jobId:job.id},c);

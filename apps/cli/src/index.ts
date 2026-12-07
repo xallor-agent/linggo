@@ -83,7 +83,7 @@ async function main() {
         return;
     }
     if (!args.length || args.includes('--help'))
-        return { commands: ['setup', 'connect [revoke|reset INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish', 'status JOB', 'jobs', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
+        return { commands: ['setup', 'connect [revoke|reset INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish', 'status JOB', 'jobs', 'wechat draft list|get|count|create|update|delete|publish --account REF', 'wechat article list|get|delete --account REF', 'wechat preview send --id MEDIA --openid OPENID|--wxname NAME --account REF', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
     if (args[0] === 'setup') {
         await ensureDaemon();
         const skill = installSkill();
@@ -112,6 +112,20 @@ async function main() {
             method = args[1] === 'revoke' ? 'pair.revoke' : args[1] === 'reset' ? 'pair.reset' : 'system.status';
             params.instanceId = args[2];
             break;
+        case 'wechat': {
+            const operation=args[1]+'.'+args[2];
+            const reads=['draft.list','draft.get','draft.count','article.list','article.get'];
+            method=reads.includes(operation)?'wechat.read':'wechat.action.create';
+            params={...params,operation,accountRef:value('--account')||params.accountRef,targetId:value('--id')||params.targetId};
+            for(const flag of ['index','offset','count'])if(value('--'+flag)!==undefined)params[flag]=Number(value('--'+flag));
+            if(args.includes('--all'))params.all=true;
+            if(value('--preview'))params.previewId=value('--preview');
+            if(value('--previews'))params.previewIds=value('--previews')!.split(',');
+            if(value('--openid'))params.openid=value('--openid');
+            if(value('--wxname'))params.wxname=value('--wxname');
+            if(!params.accountRef)throw err('INVALID_INPUT','必须明确 --account');
+            break;
+        }
         case 'platforms':
             method = 'platforms.list';
             break;
@@ -131,7 +145,11 @@ async function main() {
                 const platform = value('--platform') || params.platform;
                 if (!platform)
                     throw err('INVALID_INPUT', '需要 --platform');
-                params = { ...params, ...await collectContent(file, { title: value('--title'), assetRoot: value('--asset-root') }), platform };
+                const wechat={...params.wechat};
+                for(const [flag,key] of [['--cover','cover'],['--author','author'],['--digest','digest'],['--source-url','sourceUrl'],['--article-type','articleType']])if(value(flag)!==undefined)wechat[key]=value(flag);
+                for(const [flag,key] of [['--comments','comments'],['--fans-only','fansOnly']])if(value(flag)!==undefined){if(!['true','false'].includes(value(flag)!))throw err('INVALID_INPUT',flag+' 必须为 true 或 false');wechat[key]=value(flag)==='true';}
+                if(platform!=='wechat_oa'&&Object.keys(wechat).length)throw err('INVALID_INPUT','公众号参数仅适用于 wechat_oa');
+                params = { ...params, ...await collectContent(file, { title: value('--title'), assetRoot: value('--asset-root'),cover:wechat.cover }), platform,...(platform==='wechat_oa'?{wechat}:{}) };
                 method = 'preview.create';
             }
             break;

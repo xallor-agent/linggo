@@ -18,6 +18,11 @@ $('article').addEventListener('load',()=>{
 (async()=>{try{
  const preview=await read('preview.get',{previewId});const names={csdn:'CSDN',zhihu:'知乎',juejin:'掘金',jianshu:'简书',cnblogs:'博客园',toutiao:'头条号',wechat_oa:'微信公众号'};
  $('title').textContent=preview.title;document.title=preview.title+' · Linggo';$('platform').textContent=names[preview.platform]||preview.platform;
- if(preview.platform==='wechat_oa')$('platform').textContent+=' · 首张图片用作封面';
+ if(preview.platform==='wechat_oa'){
+  const options=preview.wechat||{},info=$('articleInfo');info.hidden=false;
+  const meta=document.createElement('p');meta.textContent=[options.articleType==='newspic'?'图片消息':'图文文章',options.author?'作者：'+options.author:'',options.digest?'摘要：'+options.digest:'',options.sourceUrl?'原文：'+options.sourceUrl:'',options.comments?(options.fansOnly?'仅粉丝评论':'开放评论'):'评论关闭'].filter(Boolean).join(' · ');info.append(meta);
+  if(options.cover){const label=document.createElement('p');label.textContent='封面';const cover=document.createElement('img');cover.alt='';if(/^data:image\/(png|jpeg|gif|webp);base64,/i.test(options.cover))cover.src=options.cover;cover.style.maxWidth='240px';cover.style.maxHeight='160px';info.append(label,cover);}
+  else $('platform').textContent+=' · 首张图片用作封面';
+ }
  $('article').srcdoc=safeDocument(preview.previewHtml||preview.contentHtml);
  }catch(e){$('notice').hidden=false;$('notice').textContent=e.message;}})();

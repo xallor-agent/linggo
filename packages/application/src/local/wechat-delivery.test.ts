@@ -7,7 +7,7 @@ test('uploads frozen cover/body once, draft then async publish; never reports im
  const paths:string[]=[],bodies:any[]=[],stages:any[]=[];
  const api=new WechatApi('private-token',async(url,init)=>{const p=new URL(String(url)).pathname;paths.push(p);bodies.push(init!.body);return Response.json(p.endsWith('add_material')?{media_id:'cover'}:p.endsWith('uploadimg')?{url:'https://mmbiz.qpic.cn/image'}:p.endsWith('draft/add')?{media_id:'draft'}:{errcode:0,publish_id:'publish'});});
  const receipt=await deliverWechat(api,preview,'publish',async(s,e)=>{stages.push([s,e]);});
- assert.deepEqual(paths,['/cgi-bin/material/add_material','/cgi-bin/media/uploadimg','/cgi-bin/draft/add','/cgi-bin/freepublish/submit']);
+ assert.deepEqual(paths,['/cgi-bin/media/uploadimg','/cgi-bin/material/add_material','/cgi-bin/draft/add','/cgi-bin/freepublish/submit']);
  assert.equal(receipt.outcome,'submitted');assert.equal(receipt.result.externalId,'publish');
  const article=JSON.parse(bodies[2]).articles[0];assert.equal(article.thumb_media_id,'cover');assert.equal(article.content.includes('data:image'),false);assert.equal((article.content.match(/mmbiz.qpic.cn/g)||[]).length,2);assert.equal(JSON.stringify(stages).includes('private-token'),false);
 });

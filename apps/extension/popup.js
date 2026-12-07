@@ -154,7 +154,7 @@ function renderPlatforms(states) {
 
 async function refreshBridge(){const s=await send('status');bridgeConnected=s.connected;$('bridgeDot').className='status-dot '+(s.connected?'ok':'bad');$('bridgeTitle').textContent=s.connected?'已连接 Linggo':'未连接 Linggo';$('bridgeMeta').textContent='本机连接 · v'+s.version;$('claimBtn').textContent=s.connected?'刷新任务':'重试连接';$('offlineInstall').hidden=s.connected;
 if(s.connected){await wechatSettings.refresh();if(!$('settingsPanel').classList.contains('open')){const cfg=await rpc('config.get');$('autoPreview').checked=cfg.previewAutoShow;$('autoPreview').dataset.revision=cfg.revision;}await recent();}}
-const taskLabels={ready:'等待执行',executing:'正在投递',drafted:'已保存草稿',published:'已发布',submitted:'平台审核中',failed:'发布失败',outcome_unknown:'需核实结果',cancelled:'已取消',simulated:'本地模拟'};
+const taskLabels={ready:'等待执行',executing:'正在投递',drafted:'已保存草稿',published:'已发布',submitted:'平台审核中',completed:'操作完成',failed:'操作失败',outcome_unknown:'需核实结果',cancelled:'已取消',simulated:'本地模拟'};
 let recentSignature='';
 function textNode(tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;}
 async function recent(){
@@ -164,14 +164,15 @@ async function recent(){
  // Keep every actionable intent, including conflicting draft and publish requests.
  for(const job of jobs.filter(j=>['awaiting_confirmation','ready','executing'].includes(j.status))){
   const card=textNode('div','','pending-item');const platform=platformMeta.find(p=>p.id===job.platform)?.name||job.platform;
-  card.append(textNode('div',job.title,'pending-title'),textNode('div',`${platform} · ${job.identity} · ${job.mode==='publish'?'公开发布':'保存草稿'}`,'pending-meta'));
+  card.append(textNode('div',job.title,'pending-title'),textNode('div',`${platform} · ${job.identity} · ${job.actionLabel||(job.mode==='publish'?'公开发布':'保存草稿')}`,'pending-meta'));
+  if(job.actionDetail)card.append(textNode('div',job.actionDetail,'pending-meta'));
   const actions=textNode('div','','pending-actions');
   if(job.status==='awaiting_confirmation'){
-   const confirm=textNode('button',job.mode==='publish'?`发布到${platform}`:`保存${platform}草稿`,'pill-btn primary');confirm.dataset.confirmJob=job.jobId;
+   const confirm=textNode('button',job.actionLabel|| (job.mode==='publish'?`发布到${platform}`:`保存${platform}草稿`),'pill-btn primary');confirm.dataset.confirmJob=job.jobId;
    confirm.onclick=safe(async()=>{confirm.disabled=true;try{await rpc('intent.confirm',{jobId:job.jobId,intentHash:job.intentHash});setFeedback('已确认，正在处理','ok');await recent();}finally{confirm.disabled=false;}});actions.append(confirm);
    const cancel=textNode('button','取消','pill-btn');cancel.onclick=safe(async()=>{await rpc('job.cancel',{jobId:job.jobId,requestId:crypto.randomUUID()});await recent();});actions.append(cancel);
   }else actions.append(textNode('span',taskLabels[job.status],'pending-meta'));
-  const preview=textNode('button','预览','pill-btn');preview.onclick=safe(()=>send('open-preview',{previewId:job.previewId}));actions.append(preview);card.append(actions);$('pendingItems').append(card);
+  for(const [i,ref] of (job.previewId?[{id:job.previewId}]:(job.previewRefs||[])).entries()){const preview=textNode('button',i?'预览 '+(i+1):'预览','pill-btn');preview.onclick=safe(()=>send('open-preview',{previewId:ref.id}));actions.append(preview);}card.append(actions);$('pendingItems').append(card);
  }
  $('pendingSection').hidden=!$('pendingItems').childElementCount;
  $('recentItems').replaceChildren();const seen=new Set();
@@ -179,6 +180,7 @@ async function recent(){
   const row=textNode('div','','pending-item');const button=textNode('button',item.title+' · '+(platformMeta.find(p=>p.id===item.platform)?.name||item.platform),'pill-btn');button.onclick=safe(()=>send('open-preview',{previewId:item.previewId||item.id}));row.append(button);
   const latest=jobs.find(j=>j.previewId===(item.previewId||item.id)&&!['awaiting_confirmation','ready','executing'].includes(j.status));if(latest)row.append(textNode('div',taskLabels[latest.status]||'待处理','pending-meta'));$('recentItems').append(row);
  }
+ for(const job of jobs.filter(j=>j.action&&!['awaiting_confirmation','ready','executing'].includes(j.status)).slice(0,5)){const row=textNode('div','','pending-item');row.append(textNode('div',job.actionLabel+' · '+job.title,'pending-title'),textNode('div',taskLabels[job.status]||'待处理','pending-meta'));$('recentItems').append(row);}
  $('recentSection').hidden=!$('recentItems').childElementCount;
 }
 async function refreshPlatforms(){platformMeta=await send('platform-meta');renderPlatforms(Object.fromEntries(platformMeta.map(p=>[p.id,{kind:'checking'}])));await Promise.all(platformMeta.map(async p=>{try{platformStates[p.id]=await send('platform-state',{platformId:p.id});}catch(e){platformStates[p.id]={kind:'need_setup',detail:'检测失败',error:e.message,actionUrl:p.loginUrl,actionLabel:'打开平台'};}renderPlatforms();}));if(bridgeConnected)await send('sync-accounts');}
