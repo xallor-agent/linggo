@@ -30,3 +30,5 @@
 本机 IPC 仅当前用户客户端凭据可用；扩展 WS 限定 Linggo 扩展来源，首次本机注册后使用会话认证。首次连接授予此用户工作区预览读取权限；账号与任务按扩展实例绑定，平台写仍要求单次确认与执行许可。
 
 只有 CLI 可调用创建发布/重试用例。预览页只允许读取预览，侧栏负责一次确认/取消。详细失败与执行证据通过 status 返回，页面不重复呈现后台工作流。
+
+公众号配置：仅扩展身份可调用 wechat.config.get/save，按实例隔离；读取只返回 configured/appId/verifiedAt。save 使用服务端 stable_token 验证成功后保存，不创建任务、不推断发布权限。详见 [公众号官方凭证](plans/wechat-official-credentials.md)。

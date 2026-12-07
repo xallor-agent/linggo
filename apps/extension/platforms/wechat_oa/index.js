@@ -12,5 +12,6 @@ export const wechatOa = {
   authMode: "server",
   capabilities: [],
   hostPermissions: [],
-  note: "服务端凭证：在 Linggo 设置配置 AppID/Secret；扩展不读浏览器公众号登录",
+  credentialConfig: "wechat",
+  note: "官方 API 凭证；当前版本尚未接通公众号投递",
 };

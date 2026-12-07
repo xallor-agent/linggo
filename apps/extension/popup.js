@@ -1,9 +1,11 @@
 import { platformIconUrl } from './platforms/shared/platform-icons.js';
+import { initWechatSettings } from './local/wechat-settings.js';
 import { WINDOWS_INSTALL_COMMAND, RELEASE_URL } from './local/release.js';
 let platformMeta=[],platformStates={},rowToast=null,bridgeConnected=false;
 const $=id=>document.getElementById(id);
 async function send(type,params={}){const r=await chrome.runtime.sendMessage({type,...params});if(!r?.ok)throw Error(r?.error||'后台未响应');return r.data;}
 const rpc=(method,params={})=>send('rpc',{method,params});
+const wechatSettings=initWechatSettings({rpc,changed:()=>renderPlatforms()});
 const safe=fn=>async()=>{try{await fn();}catch(e){setFeedback(e.message,'bad');}};
 function setFeedback(text,kind='info'){$('feedback').textContent=text;$('feedback').className=text?'feedback '+kind:'feedback';}
 function openCnblogsPatDialog(){$('cnblogsPatDialog').classList.add('open');$('cnblogsPatDialog').setAttribute('aria-hidden','false');}
@@ -79,7 +81,7 @@ function renderPlatforms(states) {
       status.classList.add("warn");
       status.textContent = state.detail || "未开通";
     } else if (state.kind === "server") {
-      status.textContent = state.detail || p.note || "服务端配置";
+      status.textContent = p.credentialConfig==='wechat' && wechatSettings.configured ? '凭证已验证 · 投递尚未接通' : state.detail || p.note || "服务端配置";
     } else if (state.kind === "checking") {
       status.classList.add("muted");
       status.textContent = "检测中…";
@@ -95,7 +97,9 @@ function renderPlatforms(states) {
       (state.publishCredentialStatus === "none" ||
         state.publishCredentialStatus === "invalid");
 
-    if (state.kind === "need_login" || state.kind === "unchecked" || state.kind === "need_setup") {
+    if(p.credentialConfig==='wechat'){
+      const btn=document.createElement('button');btn.type='button';btn.className='login-btn';btn.textContent=wechatSettings.configured?'修改配置':'去配置';btn.onclick=()=>void wechatSettings.open();row.append(btn);
+    } else if (state.kind === "need_login" || state.kind === "unchecked" || state.kind === "need_setup") {
       const href =
         state.kind === "need_setup" ? state.actionUrl || p.loginUrl : p.loginUrl;
       if (!href) {
@@ -149,7 +153,7 @@ function renderPlatforms(states) {
 
 
 async function refreshBridge(){const s=await send('status');bridgeConnected=s.connected;$('bridgeDot').className='status-dot '+(s.connected?'ok':'bad');$('bridgeTitle').textContent=s.connected?'已连接 Linggo':'未连接 Linggo';$('bridgeMeta').textContent='本机连接 · v'+s.version;$('claimBtn').textContent=s.connected?'刷新任务':'重试连接';$('offlineInstall').hidden=s.connected;
-if(s.connected){if(!$('settingsPanel').classList.contains('open')){const cfg=await rpc('config.get');$('autoPreview').checked=cfg.previewAutoShow;$('autoPreview').dataset.revision=cfg.revision;}await recent();}}
+if(s.connected){await wechatSettings.refresh();if(!$('settingsPanel').classList.contains('open')){const cfg=await rpc('config.get');$('autoPreview').checked=cfg.previewAutoShow;$('autoPreview').dataset.revision=cfg.revision;}await recent();}}
 const taskLabels={ready:'等待执行',executing:'正在投递',drafted:'已保存草稿',published:'已发布',submitted:'平台审核中',failed:'发布失败',outcome_unknown:'需核实结果',cancelled:'已取消',simulated:'本地模拟'};
 let recentSignature='';
 function textNode(tag,text,cls){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;}

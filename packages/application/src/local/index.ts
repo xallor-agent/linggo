@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { openDb, type AppDb } from '@linggo/db';
 import { preparePreview } from './content.js';
+import { WechatCredentials } from './wechat-credentials.js';
 export { collectContent } from './content.js';
 export type LocalContext = {
     role: 'cli' | 'extension';
@@ -24,12 +25,14 @@ export class LocalService {
     private db: AppDb;
     private dir: string;
     private inflight = new Map<string, Promise<any>>();
+    private wechat: WechatCredentials;
     readonly destinationId: string;
     constructor({ dataDir }: {
         dataDir: string;
     }) {
         this.dir = dataDir;
         fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
+        this.wechat = new WechatCredentials(dataDir);
         this.db = openDb(path.join(dataDir, 'local.db'));
         this.db.run('CREATE TABLE IF NOT EXISTS local_objects (kind TEXT NOT NULL,id TEXT NOT NULL,value TEXT NOT NULL,PRIMARY KEY(kind,id))');
         this.db.run('CREATE TABLE IF NOT EXISTS local_requests (client TEXT NOT NULL,id TEXT NOT NULL,input_hash TEXT NOT NULL,response TEXT NOT NULL,PRIMARY KEY(client,id))');
@@ -99,6 +102,8 @@ export class LocalService {
             fail('FORBIDDEN', 'Authenticated client required');
         if (c.role !== 'cli' && ['publish.create', 'job.retry'].includes(method)) fail('FORBIDDEN', 'CLI workflow required');
         switch (method) {
+            case 'wechat.config.get': this.extension(c); return this.wechat.status(c.instanceId!);
+            case 'wechat.config.save': this.extension(c); return this.wechat.save(c.instanceId!, p);
             case 'system.status': return { destinationId: this.destinationId, protocolVersion: '1.0', executing: this.list('job').filter(j => j.status === 'executing').length };
             case 'preview.create': {
                 if (c.role !== 'cli')

@@ -64,3 +64,5 @@ Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。扩展�
 扩展版本在 manifest/package 与 local/bridge VERSION 同步。静态扩展需用户在扩展管理页重新加载；同时修改 formatter/Application 时代理自行 rebuild 并重启有关本地服务。
 
 旧版 HTTP 发现、自动日志 POST、publish-runtime 降级与内存 delivery-guard 已退役。历史协议研究保留在 [平台计划](../../docs/plans/platform-adapter-runtime.md)，不作为新运行时的实现指令。
+
+公众号配置入口由 registry 的 credentialConfig 声明；侧栏通过 wechat.config.get/save 交给 LocalService 验证与本地保存，禁止在页面直接请求微信或回显密钥。凭证验证不代表草稿/发布权限。

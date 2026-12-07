@@ -460,6 +460,17 @@
           </div>
         </section>
 
+        <section class="card" id="wechatSettings" hidden>
+          <form id="wechatForm" style="display:grid;gap:10px;font-size:12px">
+            <strong>配置公众号</strong>
+            <label for="wechatAppId">AppID</label><input id="wechatAppId" required autocomplete="off" spellcheck="false" style="width:100%;padding:8px">
+            <label for="wechatSecret">AppSecret</label><input id="wechatSecret" type="password" autocomplete="new-password" spellcheck="false" style="width:100%;padding:8px">
+            <a href="https://developers.weixin.qq.com/platform/" target="_blank" rel="noopener">前往微信开发者平台获取凭证</a>
+            <p style="margin:0;line-height:1.7">在“我的业务 → 公众号”详情中获取开发密钥，并将运行 CLI 的本机公网出口 IP 加入微信白名单。验证仅检查凭证，不会创建或发布文章。</p>
+            <div id="wechatError" role="alert" style="color:var(--bad);line-height:1.7"></div>
+            <div class="settings-actions"><button id="wechatSave" type="submit" class="pill-btn primary">验证并保存</button><button id="wechatCancel" type="button" class="pill-btn">取消</button></div>
+          </form>
+        </section>
         <section class="card">
           <div class="platform-list" id="platformList"></div>
         </section>

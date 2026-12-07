@@ -51,6 +51,7 @@ export function listUiMeta() {
     color: p.color,
     loginUrl: p.loginUrl,
     authMode: p.authMode,
+    credentialConfig: p.credentialConfig,
     capabilities: [...p.capabilities],
     features: getPlatformFeatures(p),
     note: p.note,

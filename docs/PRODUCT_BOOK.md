@@ -109,3 +109,5 @@ AI 审核是可选增强，基础预览/发布不依赖登录付费服务。需�
 - 使用真实账号验证后才能宣称平台链路完成；模拟或浏览器 fixture 只证明测试覆盖范围。
 
 实际命令见 [AGENT_SURFACE](AGENT_SURFACE.md)，当前状态见 [PRODUCT](PRODUCT.md)，后续顺序见 [ROADMAP](ROADMAP.md)。
+
+公众号通过侧栏「去配置」原位填写 AppID/AppSecret，验证失败保持表单，成功收起并改为「修改配置」。微信端需配置本机公网出口 IP 白名单。当前仅验证凭证，投递尚未接通。
