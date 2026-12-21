@@ -1,5 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {normalizeRelative,resolveImage,imageData,directoryBinding,planDirectoryAccess,findCoveringDirectory,svgSize} from './files.js';
+import {normalizeRelative,resolveImage,imageData,directoryBinding,planDirectoryAccess,findCoveringDirectory} from './files.js';
+import {svgSize} from '../dist/svg.js';
 test('B C D E G images share one A grant, never one prompt per branch',async()=>{
  const sources=['B','C','D','E','G'].flatMap(name=>Array.from({length:20},(_,i)=>`../${name}/${i}.png`));
  const plan=planDirectoryAccess(sources);assert.equal(plan.ancestorLevels,1);assert.equal(plan.sources.length,100);
@@ -42,7 +43,15 @@ test('additional authorized ancestor resolves parent images; unrelated roots req
 test('invalid image bytes never become an image upload',async()=>{
  await assert.rejects(imageData(new File(['<script>bad</script>'],'fake.png',{type:'image/png'})),/不支持/);
 });
-test('SVG dimensions use viewBox when width and height are omitted',()=>{
- const svg={getAttribute(name){return name==='viewBox'?'0 0 1200 600':null;}};
- assert.deepEqual(svgSize(svg),{width:1200,height:600});
+test('SVG viewport uses CSS lengths, aspect ratio and bounded output dimensions',()=>{
+ const box={viewBox:'0 0 800 400'};
+ for(const [attrs,width,height] of [
+  [box,800,400],[{...box,width:'600'},600,300],[{...box,height:'150'},300,150],
+  [{...box,width:'100%',height:'100%'},800,400],[{width:'1in',height:'12pt'},96,16],
+  [{width:'600'},600,150],[{},300,150],[{width:'10000',height:'5000'},4096,2048],
+  [{width:'5000',height:'5000'},4000,4000],
+ ]){
+  assert.deepEqual(svgSize({getAttribute:key=>attrs[key]}),{width,height},JSON.stringify(attrs));
+ }
+ assert.deepEqual(svgSize({getAttribute:()=>null,style:{getPropertyValue:key=>key==='width'?'96px':'48px'}}),{width:96,height:48});
 });
