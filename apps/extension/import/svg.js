@@ -7,12 +7,13 @@ function pixels(value) {
 function viewport(svg) {
   const box = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
   const hasBox = box.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0;
-  let w = pixels(svg.getAttribute('width')), h = pixels(svg.getAttribute('height'));
+  const side = name => pixels(svg.style?.getPropertyValue(name) || svg.getAttribute(name));
+  let w = side('width'), h = side('height');
   if (hasBox) {
     w ??= h === undefined ? box[2] : (h / box[3]) * box[2];
     h ??= (w / box[2]) * box[3];
   }
-  w ??= 800; h ??= 600;
+  w ??= 300; h ??= 150;
   if (![w,h].every(n => n > 0 && Number.isFinite(n))) throw Error('无效的 SVG 尺寸');
   return {w,h,hasBox};
 }
@@ -39,7 +40,9 @@ export async function svgToPngData(file) {
   if (doc.getElementsByTagNameNS('*','foreignObject').length) throw Error('SVG 含 HTML 标签，请先导出为 PNG：'+file.name);
   for (const node of doc.querySelectorAll('script,iframe,object,embed,link')) node.remove();
   for (const node of doc.querySelectorAll('*')) for (const attr of [...node.attributes]) {
-    if (attr.localName.startsWith('on') || (attr.localName==='href' && !/^(#|data:image\/(?:png|jpeg|gif|webp);base64,)/i.test(attr.value.trim()))) node.removeAttributeNode(attr);
+    const src = attr.value.trim();
+    const embeddedImage = node.localName === 'image' && /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml)(?:;|,)/i.test(src);
+    if (attr.localName.startsWith('on') || (attr.localName === 'href' && !src.startsWith('#') && !embeddedImage)) node.removeAttributeNode(attr);
   }
   const {w,h,hasBox} = viewport(root), {width,height} = bounded(w,h);
   if (!hasBox) root.setAttribute('viewBox','0 0 '+w+' '+h);
