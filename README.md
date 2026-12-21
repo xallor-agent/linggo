@@ -29,7 +29,7 @@ pnpm build
 pnpm cli setup --json
 ```
 
-Chrome/Edge 的扩展管理页面加载 `apps/extension`，setup 启动服务后扩展自动连接。开发者模式加载不等于浏览器商店上架。终端会启动隐藏后台，不需要单独开 API/Worker。
+从源码运行时先执行 `pnpm --filter @linggo/extension build`，再在 Chrome/Edge 的扩展管理页面加载 `apps/extension`，setup 启动服务后扩展自动连接。开发者模式加载不等于浏览器商店上架。终端会启动隐藏后台，不需要单独开 API/Worker。
 
 ```bash
 pnpm cli preview fixtures/sample-note.md --platform csdn --json
@@ -46,7 +46,7 @@ pnpm cli status JOB_ID --json
 - 小红书仅预览/登录检测，未接通发布；公众号当前仅提供平台预览，新运行时未开放 Official 投递。没有把旧 dry-run 当成真实成功。
 - 本轮自动验证包括模拟平台回执和隔离浏览器 UI；真实平台账号投递需要按平台验收。
 - Windows x64 本地安装是发行包首个支持环境；远程 SSH/WSL/容器传输和其他系统安装未交付。
-- 图片支持 PNG/JPEG/GIF/WebP；图表本地渲染需要 Chrome/Edge，Graphviz 需要本机 dot。渲染失败明确报错，不自动上传图表到第三方。
+- 本地 Markdown 可直接引用 SVG：扩展手动导入和 CLI 预览都会转换为 PNG。CLI 使用本机 Chrome（可设 `LINGGO_CHROME_PATH`）；PNG/JPEG/GIF/WebP 可直接读取。图表本地渲染需要 Chrome/Edge，Graphviz 需要本机 dot。渲染失败明确报错，不自动上传图表到第三方。
 
 [操作指南](docs/DAILY_USE.md) · [CLI 合同](docs/AGENT_SURFACE.md) · [当前能力](docs/PRODUCT.md) · [目标产品书](docs/PRODUCT_BOOK.md) · [设计评审](docs/PRODUCT_REVIEW.md) · [变更记录](CHANGELOG.md)
 

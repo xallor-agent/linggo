@@ -41,7 +41,7 @@ export async function svgToPngData(file) {
   for (const node of doc.querySelectorAll('script,iframe,object,embed,link')) node.remove();
   for (const node of doc.querySelectorAll('*')) for (const attr of [...node.attributes]) {
     const src = attr.value.trim();
-    const embeddedImage = node.localName === 'image' && /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml)(?:;|,)/i.test(src);
+    const embeddedImage = ['image','feImage'].includes(node.localName) && /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml)(?:;|,)/i.test(src);
     if (attr.localName.startsWith('on') || (attr.localName === 'href' && !src.startsWith('#') && !embeddedImage)) node.removeAttributeNode(attr);
   }
   const {w,h,hasBox} = viewport(root), {width,height} = bounded(w,h);

@@ -9,7 +9,7 @@ import https from 'node:https';
 import {
  contentImageSources, freezeMarkdownImages, safePreviewHtml, assertStaticContentHtml, mdToHtml,
  formatCsdnPublishAsync,formatZhihuAsync,formatWechatAsync,formatJuejinPublishAsync,
- formatCnblogsPublishAsync,formatToutiaoPublishAsync,
+ formatCnblogsPublishAsync,formatToutiaoPublishAsync,withLocalSvgRenderer,
 } from '@linggo/formatter';
 
 export const SUPPORTED_PLATFORMS=['stub','csdn','zhihu','wechat_oa','juejin','cnblogs','toutiao','xiaohongshu'];
@@ -25,7 +25,7 @@ function imageMime(bytes:Buffer):string {
  if(bytes[0]===255&&bytes[1]===216&&bytes[2]===255)return 'image/jpeg';
  if(/^GIF8[79]a/.test(bytes.subarray(0,6).toString()))return 'image/gif';
  if(bytes.subarray(0,4).toString()==='RIFF'&&bytes.subarray(8,12).toString()==='WEBP')return 'image/webp';
- fail('ASSET_TYPE_UNSUPPORTED','图片必须为 PNG、JPEG、GIF 或 WebP，SVG/HTML 不作为图片执行');
+ fail('ASSET_TYPE_UNSUPPORTED','预览素材必须是 PNG、JPEG、GIF 或 WebP');
 }
 function decode(base64:string,mime:string):Buffer {
  if(typeof base64!=='string'||base64.length>Math.ceil(MAX_ASSET_BYTES/3)*4||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))fail('INVALID_ASSET','图片编码或大小无效');
@@ -72,17 +72,24 @@ export async function collectContent(filePath:string,options:{title?:string;asse
  const bodyMarkdown=await fs.readFile(file,'utf8');
  const root=await fs.realpath(options.assetRoot?path.resolve(options.assetRoot):path.dirname(file));
  const assets:ContentAsset[]=[];let size=Buffer.byteLength(bodyMarkdown);
- for(const source of new Set([...contentImageSources(bodyMarkdown),...(options.cover?[options.cover]:[])])) {
-  if(isRemote(source)||isData(source))continue;
-  if(/^[a-z][a-z0-9+.-]*:/i.test(source)||path.isAbsolute(source))fail('ASSET_PATH_UNSAFE','素材须为授权根内相对路径');
-  let decoded:string;try{decoded=decodeURIComponent(source.split('#')[0]!);}catch{fail('ASSET_PATH_UNSAFE','素材路径编码无效');}
-  const target=await fs.realpath(path.resolve(path.dirname(file),decoded!));
-  const rel=path.relative(root,target);
-  if(rel==='..'||rel.startsWith(`..${path.sep}`)||path.isAbsolute(rel))fail('ASSET_PATH_UNSAFE','素材越过授权目录');
-  if((await fs.stat(target)).size>MAX_ASSET_BYTES)fail('ASSET_TOO_LARGE','图片超过 20 MiB');
-  const bytes=await fs.readFile(target);size+=bytes.length;if(size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','内容包超过 100 MiB');
-  assets.push({source,base64:bytes.toString('base64'),mime:imageMime(bytes)});
- }
+ await withLocalSvgRenderer(async renderSvg => {
+  for(const source of new Set([...contentImageSources(bodyMarkdown),...(options.cover?[options.cover]:[])])) {
+   if(isRemote(source)||isData(source))continue;
+   if(/^[a-z][a-z0-9+.-]*:/i.test(source)||path.isAbsolute(source))fail('ASSET_PATH_UNSAFE','素材须为授权根内相对路径');
+   let decoded:string;try{decoded=decodeURIComponent(source.split('#')[0]!);}catch{fail('ASSET_PATH_UNSAFE','素材路径编码无效');}
+   const target=await fs.realpath(path.resolve(path.dirname(file),decoded!));
+   const rel=path.relative(root,target);
+   if(rel==='..'||rel.startsWith(`..${path.sep}`)||path.isAbsolute(rel))fail('ASSET_PATH_UNSAFE','素材越过授权目录');
+   if((await fs.stat(target)).size>MAX_ASSET_BYTES)fail('ASSET_TOO_LARGE','图片超过 20 MiB');
+   let bytes:Buffer=await fs.readFile(target);
+   if(path.extname(decoded!).toLowerCase()==='.svg') {
+    if(bytes.length>MAX_ASSET_BYTES)fail('ASSET_TOO_LARGE','图片超过 20 MiB');
+    bytes=await renderSvg(bytes,path.basename(target));
+   }
+   size+=bytes.length;if(size>MAX_CONTENT_BYTES)fail('CONTENT_TOO_LARGE','内容包超过 100 MiB');
+   assets.push({source,base64:bytes.toString('base64'),mime:imageMime(bytes)});
+  }
+ });
  const title=(options.title||bodyMarkdown.match(/^#\s+(.+)$/m)?.[1]||path.basename(file,path.extname(file))).trim();
  return {title,bodyMarkdown,sourceRef:path.basename(file),assets};
 }

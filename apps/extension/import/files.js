@@ -1,5 +1,5 @@
-import {svgToPngData} from './svg.js';
-export {svgSize, svgToPngData} from './svg.js';
+import {svgToPngData} from '../dist/svg.js';
+export {svgSize, svgToPngData} from '../dist/svg.js';
 export function normalizeRelative(base,source){
  let raw;try{raw=decodeURIComponent(source.split('#')[0]);}catch{throw Error('图片路径编码无效：'+source);}
  raw=raw.replace(/\\/g,'/');
