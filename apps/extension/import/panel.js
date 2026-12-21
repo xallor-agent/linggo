@@ -1,7 +1,7 @@
 import {parseMarkdown,rewriteMarkdown,richHtml} from './markdown.js';
 import {planDirectoryAccess,findCoveringDirectory,directoryBinding,resolveImage,imageData,loadDirectories,saveDirectories} from './files.js';
 export function initImportPanel(send){
- const $=id=>document.getElementById(id);let target=null,fileHandle=null,prepared=null,roots=[],busy=false,cancelled=false,sessionId=null,pendingAccess=null;
+ const $=id=>document.getElementById(id);let target=null,fileHandle=null,prepared=null,roots=[],busy=false,cancelled=false,sessionId=null,pendingAccess=null,platformId=null;
  const message=(text,bad=false)=>{$('importStatus').textContent=text;$('importStatus').style.color=bad?'var(--bad)':'var(--muted)';};
  const controls=value=>{busy=value;for(const id of ['importPick','importAuthorize','importReplace','importRun'])$(id).disabled=value;};
  async function analyze(){
@@ -58,18 +58,18 @@ export function initImportPanel(send){
   if(!prepared||busy)return;if(!target.empty&&!$('importReplace').checked){message('请确认替换当前编辑器正文',true);return;}
   cancelled=false;controls(true);$('importClose').textContent='停止';
   try{
-   sessionId=(await send('import.begin',{target,replace:$('importReplace').checked})).sessionId;
+   sessionId=(await send('import.begin',{platformId,target,replace:$('importReplace').checked})).sessionId;
    const mapping={};let n=0;const cache=new Map();
-   for(const [source,data] of prepared.images){if(cancelled)throw Error('已停止，当前正文未导入');message(`正在上传图片 ${++n}/${prepared.images.size}`);if(!cache.has(data))cache.set(data,(await send('import.upload',{sessionId,data})).url);mapping[source]=cache.get(data);}
+   for(const [source,data] of prepared.images){if(cancelled)throw Error('已停止，当前正文未导入');message(`正在上传图片 ${++n}/${prepared.images.size}`);if(!cache.has(data))cache.set(data,(await send('import.upload',{platformId,sessionId,data})).url);mapping[source]=cache.get(data);}
    if(cancelled)throw Error('已停止，当前正文未导入');
    const markdown=rewriteMarkdown(prepared.parsed,mapping),html=richHtml(markdown);
-   message('正在写入当前编辑器…');try{await send('import.write',{sessionId,markdown,html});}catch(e){$('importBackup').hidden=target.empty;throw e;}prepared=null;$('importBackup').hidden=true;message('导入完成。请在 CSDN 编辑器中核对内容；扩展未点击保存或发布。');
+   message('正在写入当前编辑器…');try{await send('import.write',{platformId,sessionId,markdown,html});}catch(e){$('importBackup').hidden=target.empty;throw e;}prepared=null;$('importBackup').hidden=true;message(`导入完成。请在 ${target.platformName||'目标平台'} 编辑器中核对内容；扩展未点击保存或发布。`);
   }finally{if(sessionId)await send('import.end',{sessionId}).catch(()=>{});sessionId=null;controls(false);$('importRun').disabled=!prepared;$('importClose').textContent='关闭';}
  });
- return {async open(){
-  const selected=await send('import.inspect');if(!selected.supported)throw Error('请在当前 CSDN Markdown 或已支持的富文本编辑器中导入');target=selected;roots=await loadDirectories();
+ return {async open(id){
+  platformId=id;const selected=await send('import.inspect',{platformId});if(!selected.supported)throw Error('请在当前平台已支持的编辑器中导入');target=selected;roots=await loadDirectories();
   $('manualImport').classList.add('open');$('manualImport').setAttribute('aria-hidden','false');$('importTitle').textContent=target.kind==='markdown'?'导入到 Markdown 编辑器':'导入到富文本编辑器';
   $('importReplaceRow').hidden=target.empty;$('importReplace').checked=false;fileHandle=null;prepared=null;$('importFile').textContent='未选择文档';$('importRun').disabled=true;
   pendingAccess=null;$('importAuthorize').hidden=true;$('importBackup').hidden=true;message('');
- },async refresh(){const buttons=document.querySelectorAll('[data-manual-import]');if(!buttons.length)return;let state;try{state=await send('import.inspect');}catch{}for(const button of buttons){button.disabled=busy||!state?.supported;button.title=state?.supported?'导入本地 Markdown 和图片':'当前页面没有可导入的 CSDN 编辑器';}}};
+ },async refresh(){const buttons=document.querySelectorAll('[data-manual-import]');if(!buttons.length)return;for(const button of buttons){let state;try{state=await send('import.inspect',{platformId:button.dataset.manualImport});}catch{}button.disabled=busy||!state?.supported;button.title=state?.supported?'导入本地 Markdown 和图片':'当前页面没有可导入的编辑器';}}};
 }

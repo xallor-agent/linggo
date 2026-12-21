@@ -1,5 +1,5 @@
 import {PlatformSelection} from './local/platform-selection.js';
-import {importMessage,manualImportBusy} from './import/runtime.js';
+import {createImportRuntime} from './import/runtime.js';
 import { assertUiOperation } from './local/ui-policy.js';
 import { probePlatformAccount } from './local/accounts.js';
 import { Bridge, VERSION } from './local/bridge.js';
@@ -8,6 +8,9 @@ import { PLATFORMS, getPlatform, ensureAllTransports, listUiMeta } from './platf
 import { getCnblogsPatStatus, saveCnblogsPat } from './platforms/cnblogs/pat.js';
 const storage=chrome.storage.local;
 const selection=new PlatformSelection(storage,PLATFORMS.map(p=>p.id));
+const importRuntime=createImportRuntime({isEnabled:id=>selection.has(id)});
+const importMessage=importRuntime.importMessage;
+const manualImportBusy=importRuntime.manualImportBusy;
 let busy=false,changingSelection=false;let refreshing=null;const platformCache=new Map();
 const bridge=new Bridge(storage, async event=>{try{
  if(event.method==='connected'){const errors=await recoverJournal(storage,rpc);if(errors.length)bridge.error='部分执行回执尚未同步：'+errors.map(e=>e.message).join('；');await refreshAccounts();}
@@ -36,7 +39,7 @@ async function drain(){if(busy||changingSelection||manualImportBusy()||!bridge.r
 async function showPreview(previewId){await storage.set({selectedPreview:previewId});await chrome.tabs.create({url:chrome.runtime.getURL('preview.html')+'?previewId='+encodeURIComponent(previewId)});}
 async function message(msg,sender){
  const base=chrome.runtime.getURL('');assertUiOperation(msg,sender,chrome.runtime.id,base);
- if(msg.type.startsWith('import.')){if(msg.type!=='import.end'&&!await selection.has('csdn'))throw Error('请先在设置中启用 CSDN');if(busy)throw Error('正在执行发布任务，请稍后导入');return importMessage(msg);}
+ if(msg.type.startsWith('import.')){if(msg.type!=='import.end'&&!msg.platformId&&!msg.target?.platformId)throw Error('缺少导入平台');const platformId=msg.platformId||msg.target.platformId;if(msg.type!=='import.end'&&!await selection.has(platformId))throw Error('请先在设置中启用目标平台');if(busy)throw Error('正在执行发布任务，请稍后导入');return importMessage(msg);}
  if(msg.type==='status')return {connected:bridge.ready,error:bridge.error,version:VERSION,instanceId:bridge.instanceId,...await storage.get(['selectedPreview'])};
  if(msg.type==='connect'){await bridge.connect(true);return {connecting:true};}
  if(msg.type==='refresh'){const result=await refreshAccounts();void drain().catch(()=>{});return result;}

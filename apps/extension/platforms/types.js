@@ -80,7 +80,7 @@
  * @property {AuthMode} authMode
  * @property {PlatformCapability[]} capabilities
  * @property {string[]} hostPermissions  Documented for agents; must match manifest
- * @property {boolean} [manualImport]  Current-page import capability
+ * @property {{ command: Function, formats: Record<string,string> }} [manualImport]  Current-page import capability
  * @property {string} [note]             Extra UI hint (server platforms)
  * @property {string} [transportSpecId]  declarative DNR spec in shared/transport.js
  * @property {string} [mediaProviderId]  browser MediaProvider id in platforms/media/

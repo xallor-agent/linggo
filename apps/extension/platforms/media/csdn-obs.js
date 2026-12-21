@@ -117,6 +117,7 @@ export async function materializeCsdnHtmlImages(html, upload = uploadCsdnImage) 
 /** @type {import('../types.js').MediaProvider} */
 export const csdnObsProvider = {
   id: "csdn-obs",
+  upload: uploadCsdnImage,
   async materialize(input) {
     const warnings = [];
     const upload = cachedImageUpload(uploadCsdnImage);

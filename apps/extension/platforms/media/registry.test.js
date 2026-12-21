@@ -6,7 +6,9 @@ describe("media registry", () => {
   it("registers zhihu-images, csdn-obs, and juejin-imagex providers", () => {
     assert.deepEqual(listMediaProviderIds(), ["csdn-obs", "juejin-imagex", "zhihu-images"]);
     assert.equal(typeof getMediaProvider("zhihu-images")?.materialize, "function");
+    assert.equal(typeof getMediaProvider("zhihu-images")?.upload, "function");
     assert.equal(typeof getMediaProvider("csdn-obs")?.materialize, "function");
+    assert.equal(typeof getMediaProvider("csdn-obs")?.upload, "function");
     assert.equal(typeof getMediaProvider("juejin-imagex")?.materialize, "function");
   });
 

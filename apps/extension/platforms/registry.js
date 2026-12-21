@@ -50,7 +50,7 @@ export function listUiMeta() {
     loginUrl: p.loginUrl,
     authMode: p.authMode,
     credentialConfig: p.credentialConfig,
-    manualImport: p.manualImport === true,
+    manualImport: Boolean(p.manualImport),
     capabilities: [...p.capabilities],
     features: getPlatformFeatures(p),
     note: p.note,

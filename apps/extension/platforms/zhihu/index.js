@@ -7,6 +7,7 @@
 import { assertDeliverSession } from "../shared/deliver-session.js";
 import { prepareDeliverMedia } from "../shared/deliver-prepare.js";
 import { DELIVER_FETCH_TIMEOUT_MS, fetchJsonWithCreds } from "../shared/probe.js";
+import { zhihuEditorCommand } from "./editor.js";
 
 /** @type {import('../types.js').PlatformAdapter} */
 export const zhihu = {
@@ -17,6 +18,10 @@ export const zhihu = {
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
   mediaProviderId: "zhihu-images",
+  manualImport: {
+    command: zhihuEditorCommand,
+    formats: { richtext: "draft-html" },
+  },
   hostPermissions: [
     "https://www.zhihu.com/*",
     "https://zhuanlan.zhihu.com/*",

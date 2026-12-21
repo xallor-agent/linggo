@@ -16,6 +16,7 @@ import { assertDeliverSession } from "../shared/deliver-session.js";
 import { packDeliverWarnings, prepareDeliverMedia } from "../shared/deliver-prepare.js";
 import { cookieValue, fetchJsonWithCreds, pickHumanLabel } from "../shared/probe.js";
 import { signCsdnRequest } from "./sign.js";
+import { csdnEditorCommand } from "./editor.js";
 
 /** CSDN auto-generated login ids (passport qq_/weixin_…); not the UI nickname. */
 const MACHINE_USERNAME = /^(qq|weixin|wx|blog)_?\d+$/i;
@@ -85,7 +86,10 @@ export const csdn = {
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
   mediaProviderId: "csdn-obs",
-  manualImport: true,
+  manualImport: {
+    command: csdnEditorCommand,
+    formats: { markdown: "markdown", richtext: "draft-html" },
+  },
   hostPermissions: [
     "https://*.csdn.net/*",
     "https://bizapi.csdn.net/*",
