@@ -1,3 +1,5 @@
+import {svgToPngData} from './svg.js';
+export {svgSize, svgToPngData} from './svg.js';
 export function normalizeRelative(base,source){
  let raw;try{raw=decodeURIComponent(source.split('#')[0]);}catch{throw Error('图片路径编码无效：'+source);}
  raw=raw.replace(/\\/g,'/');
@@ -47,38 +49,6 @@ export async function findCoveringDirectory(fileHandle,plan,roots){
 export async function directoryBinding(handle,fileHandle,plan){
  if(await coverage(handle,fileHandle,plan)===null)throw Error('选择的目录不能覆盖文章和全部图片，请选择共同上级目录');
  return {handle,prefix:''};
-}
-export function svgSize(svg){
- const viewBox=(svg.getAttribute('viewBox')||'').trim().split(/[ ,]+/).map(Number);
- let width=Number.parseFloat(svg.getAttribute('width')),height=Number.parseFloat(svg.getAttribute('height'));
- if(viewBox.length===4&&viewBox[2]>0&&viewBox[3]>0){
-  if(!Number.isFinite(width)||width<=0)width=viewBox[2];
-  if(!Number.isFinite(height)||height<=0)height=viewBox[3];
-  if(!Number.isFinite(width)||width<=0)width=800;
-  if(!Number.isFinite(height)||height<=0)height=width*viewBox[3]/viewBox[2];
- }else{if(!Number.isFinite(width)||width<=0)width=800;if(!Number.isFinite(height)||height<=0)height=600;}
- const scale=Math.min(4096/width,4096/height,1);
- width=Math.max(1,Math.round(width*scale));height=Math.max(1,Math.round(height*scale));
- if(width*height>16_000_000){const factor=Math.sqrt(16_000_000/(width*height));width=Math.max(1,Math.floor(width*factor));height=Math.max(1,Math.floor(height*factor));}
- return {width,height};
-}
-function sanitizeSvg(svg){
- const doc=new DOMParser().parseFromString(svg,'image/svg+xml'),root=doc.documentElement;
- if(!root||root.nodeName.toLowerCase()!=='svg'||doc.querySelector('parsererror'))throw Error('SVG 解析失败');
- for(const node of doc.querySelectorAll('script,foreignObject,iframe,object,embed,link'))node.remove();
- for(const node of doc.querySelectorAll('*'))for(const attr of [...node.attributes]){
-  const name=attr.name.toLowerCase(),value=attr.value.trim();
-  if(name.startsWith('on')||name==='href'||name==='xlink:href'){
-   if(name.startsWith('on')||(!value.startsWith('#')&&!value.startsWith('data:')))node.removeAttribute(attr.name);
-  }
- }
- return {text:new XMLSerializer().serializeToString(root),size:svgSize(root)};
-}
-export async function svgToPngData(file){
- const sanitized=sanitizeSvg(await file.text()),blob=new Blob([sanitized.text],{type:'image/svg+xml'}),url=URL.createObjectURL(blob),image=new Image();
- try{const loaded=await new Promise((resolve,reject)=>{image.onload=()=>resolve();image.onerror=()=>reject(Error('SVG 转换失败'));image.src=url;}),canvas=document.createElement('canvas');
-  void loaded;canvas.width=sanitized.size.width;canvas.height=sanitized.size.height;const context=canvas.getContext('2d');if(!context)throw Error('浏览器不支持 SVG 转换');context.drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/png');
- }finally{URL.revokeObjectURL(url);}
 }
 export async function imageData(file){
  if(!file.size||file.size>20*1024*1024)throw Error('图片为空或超过 20 MiB：'+file.name);
