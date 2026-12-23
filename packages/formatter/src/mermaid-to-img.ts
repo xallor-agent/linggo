@@ -188,7 +188,7 @@ async function renderMermaidSvgInBrowser(definition: string, index: number): Pro
   return svg;
 }
 
-async function findChromeExecutable(): Promise<string | null> {
+export async function findChromeExecutable(): Promise<string | null> {
   const fs = await import("node:fs/promises");
   const path = await import("node:path");
   const home = process.env.LOCALAPPDATA || process.env.HOME || "";

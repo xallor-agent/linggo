@@ -18,10 +18,7 @@ export const zhihu = {
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
   mediaProviderId: "zhihu-images",
-  manualImport: {
-    command: zhihuEditorCommand,
-    formats: { richtext: "draft-html" },
-  },
+  manualImport: zhihuEditorCommand,
   hostPermissions: [
     "https://www.zhihu.com/*",
     "https://zhuanlan.zhihu.com/*",

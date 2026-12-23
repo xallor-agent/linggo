@@ -81,9 +81,7 @@ export async function materializeZhihuHtmlImages(html) {
 /** @type {import('../types.js').MediaProvider} */
 export const zhihuImagesProvider = {
   id: "zhihu-images",
-  async upload(dataUri) {
-    return uploadZhihuImageBlob(dataImageToBlob(dataUri));
-  },
+  upload: uploadZhihuImageSrc,
   async materialize(input) {
     const html = String(input.html || "");
     const result = await materializeZhihuHtmlImages(html);

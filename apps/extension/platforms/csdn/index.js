@@ -86,10 +86,7 @@ export const csdn = {
   authMode: "browser",
   capabilities: ["detect", "draft", "publish"],
   mediaProviderId: "csdn-obs",
-  manualImport: {
-    command: csdnEditorCommand,
-    formats: { markdown: "markdown", richtext: "draft-html" },
-  },
+  manualImport: csdnEditorCommand,
   hostPermissions: [
     "https://*.csdn.net/*",
     "https://bizapi.csdn.net/*",

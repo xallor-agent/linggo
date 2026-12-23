@@ -39,3 +39,7 @@
 
 - 结构/文案/deliver mock：`platforms/cnblogs/*`
 - claim/complete SoT：`packages/application/src/cnblogs-extension-e2e.test.ts`
+
+## 当前页导入
+
+构建后运行 `node scripts/verify-manual-import.cjs`，使用隔离 Chromium、模拟网络和知乎编辑器模型。覆盖知乎改址、图片授权复用、Mermaid PNG 和语法错误，以及 CSDN Markdown 源码、CKEditor 回读、正文冲突和 SVG。真实账号需单独验收。

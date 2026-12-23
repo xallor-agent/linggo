@@ -158,3 +158,4 @@ export async function formatNativePreviewHtml(bodyMarkdown: string): Promise<str
   return injectDiagramFragments(mdToHtml(withPlaceholders), fragments);
 }
 export { contentImageSources, freezeMarkdownImages, safePreviewHtml, assertStaticContentHtml } from "./frozen-content.js";
+export { withLocalSvgRenderer } from "./svg-renderer.js";

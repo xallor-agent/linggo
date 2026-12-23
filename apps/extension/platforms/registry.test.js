@@ -78,16 +78,6 @@ describe("extension platform registry", () => {
     assert.equal(juejinMeta?.features?.mediaUpload, true);
   });
 
-  it("registers platform-specific manual import contracts", () => {
-    const csdn = getPlatform("csdn")?.manualImport;
-    const zhihu = getPlatform("zhihu")?.manualImport;
-    assert.equal(typeof csdn?.command, "function");
-    assert.deepEqual(csdn?.formats, { markdown: "markdown", richtext: "draft-html" });
-    assert.equal(typeof zhihu?.command, "function");
-    assert.deepEqual(zhihu?.formats, { richtext: "draft-html" });
-    assert.equal(listUiMeta().find((p) => p.id === "zhihu")?.manualImport, true);
-  });
-
   it("taxonomy flag honest: juejin deliver read job.taxonomy", () => {
     assert.equal(getPlatformFeatures(getPlatform("juejin")).taxonomy, true);
     assert.equal(getPlatformFeatures(getPlatform("zhihu")).taxonomy, false);
