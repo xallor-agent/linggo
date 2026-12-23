@@ -98,7 +98,8 @@ export function initImportPanel(send){
    try{
     const actual=await send('import.write',{sessionId,body});
     sessionId=null;
-    verifyImport(target.kind,body,actual);
+    const notice=verifyImport(target.kind,body,actual);
+    if(notice){$('importBackup').hidden=target.empty;message(notice);return;}
    }
    catch(e){$('importBackup').hidden=target.empty;throw e;}
    $('importBackup').hidden=true;

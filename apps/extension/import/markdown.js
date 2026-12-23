@@ -45,18 +45,35 @@ export function richHtml(markdown){
  return doc.body.innerHTML;
 }
 
-// Compare the editor model, not the visible contenteditable or the injected HTML string.
-export function verifyImport(kind,expected,actual){
- const normalize=text=>text.replace(/\r\n/g,'\n').trim();
- function signature(html){
-  const {body}=new DOMParser().parseFromString(html,'text/html');
-  return JSON.stringify({
-   text:body.textContent.replace(/\s+/g,' ').trim(),
-   images:Array.from(body.querySelectorAll('img'),img=>img.getAttribute('src')),
-   blocks:Array.from(body.querySelectorAll('h1,h2,h3,h4,h5,h6,table,tr,pre,blockquote,ul,ol,li'),el=>el.tagName),
-   code:Array.from(body.querySelectorAll('pre'),el=>normalize(el.textContent)),
-  });
+// Compare detached copies only. textContent alone joins adjacent paragraphs and ignores <br>.
+function signature(html){
+ const {body}=new DOMParser().parseFromString(html,'text/html');
+ const blocks='h1,h2,h3,h4,h5,h6,table,tr,pre,blockquote,ul,ol,li';
+ const code=Array.from(body.querySelectorAll('pre'),el=>el.textContent.replace(/\r\n/g,'\n').trim());
+ for(const el of body.querySelectorAll(blocks+',p,div,section,figure,figcaption,th,td,br')){
+  el.before(' ');
+  el.after(' ');
  }
- const compare=kind==='markdown'?normalize:signature;
- if(compare(expected)!==compare(actual))throw Error('编辑器未完整接收内容，请检查当前正文；不会自动重复导入');
+ return {
+  text:body.textContent.replace(/\s+/g,' ').trim(),
+  images:Array.from(body.querySelectorAll('img'),img=>img.getAttribute('src')),
+  blocks:Array.from(body.querySelectorAll(blocks),el=>el.tagName).join(','),
+  code:JSON.stringify(code),
+ };
+}
+
+export function verifyImport(kind,expected,actual){
+ if(kind==='markdown'){
+  const normalize=text=>text.replace(/\r\n/g,'\n').trim();
+  if(normalize(expected)!==normalize(actual))throw Error('编辑器中的 Markdown 与导入内容不一致，请核对正文。');
+  return;
+ }
+ const before=signature(expected),after=signature(actual);
+ if(before.images.length!==after.images.length)
+  throw Error('图片数量不一致：导入 '+before.images.length+' 张，编辑器中有 '+after.images.length+' 张。请核对图片。');
+ if(before.images.some((src,i)=>!src||src!==after.images[i]))
+  throw Error('图片地址或顺序发生变化，请核对图片。');
+ if(before.code!==after.code)throw Error('代码块与导入内容不一致，请核对代码。');
+ if(before.text!==after.text)throw Error('编辑器中的文字与导入内容不一致，请核对正文。');
+ if(before.blocks!==after.blocks)return '文字和图片地址已核对，编辑器调整了排版，请检查标题、列表和表格。';
 }

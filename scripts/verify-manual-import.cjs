@@ -61,12 +61,37 @@ async function verifySvg(panel,folder) {
   window.model='';window.writes=0;
   document.querySelector('div').__reactFiber$fixture={stateNode:{
    isContentEmpty:()=>!model,toHTML:()=>model,
-   resetWithValue(html){writes++;model=window.dropImages?html.replace(/<img[^>]*>/g,''):html;history.replaceState(null,'','/p/42/edit');}
+   resetWithValue(html){
+    writes++;
+    const {body}=new DOMParser().parseFromString(html,'text/html');
+    for(const node of [...body.childNodes])if(node.nodeType===3&&!node.textContent.trim())node.remove();
+    for(const br of body.querySelectorAll('br'))br.replaceWith(String.fromCharCode(10));
+    if(window.dropImages)body.querySelector('img').remove();
+    model=body.innerHTML;
+    history.replaceState(null,'','/p/42/edit');
+   }
   }}</script>`}));
  const load=async md=>panel.evaluate(text=>{
    window.showOpenFilePicker=async()=>[{getFile:async()=>new File([text],'test.md')}];
  },md);
  const done=async()=>assert.match(await panel.locator('#importStatus').textContent(),/导入完成/);
+ // Readback tolerates layout changes but preserves word boundaries and code whitespace.
+ const differences=await panel.evaluate(async()=>{
+  const {verifyImport}=await import('./import/markdown.js');
+  const check=(expected,actual)=>{
+   try{return verifyImport('richtext',expected,actual) || 'match';}catch(e){return e.message;}
+  };
+  return [
+   check('<h1>A</h1>','<h2>A</h2>'),
+   check('<p>one two</p>','<p>onetwo</p>'),
+   check('<pre>a  b</pre>','<pre>a b</pre>'),
+   check('<img src="a"><img src="b">','<img src="b"><img src="a">')
+  ];
+ });
+ assert.match(differences[0],/调整了排版/);
+ assert.match(differences[1],/文字与导入内容不一致/);
+ assert.match(differences[2],/代码块/);
+ assert.match(differences[3],/图片地址或顺序/);
  const flow='~~~mermaid\nflowchart LR\n A-->B\n~~~';
  await editor.goto('https://zhuanlan.zhihu.com/write');
  await editor.bringToFront();
@@ -78,7 +103,7 @@ async function verifySvg(panel,folder) {
   if(['#importPick','#importAuthorize','#importReplace'].includes(sel))await panel.waitForFunction(()=>!document.querySelector('#importPick').disabled);
  };
  await click(zhihu);
- await load('## Test\n\n'+flow);
+ await load('## Test\n\nFirst line  \nSecond line\n\n'+flow);
  await click('#importPick');
  await done();
  assert.match(await editor.evaluate(()=>window.model),/<img src="https:\/\/pic.zhimg.com\/1.png" alt=""/);
@@ -154,7 +179,7 @@ async function verifySvg(panel,folder) {
  // A dropped image must not be reported as success, or trigger a second write.
  await editor.evaluate(()=>{window.dropImages=true});
  await click(zhihu);await click('#importPick');await click('#importReplace');
- assert.match(await panel.locator('#importStatus').textContent(),/未完整接收/);
+ assert.match(await panel.locator('#importStatus').textContent(),/图片数量不一致：导入 1 张，编辑器中有 0 张/);
  assert.equal(await editor.evaluate(()=>writes),2);
  assert.equal(await panel.locator('#importBackup').isVisible(),true);
  await click('#importClose');
