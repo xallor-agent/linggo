@@ -36,7 +36,10 @@ async function drain(){if(busy||changingSelection||manualImportBusy()||!bridge.r
 async function showPreview(previewId){await storage.set({selectedPreview:previewId});await chrome.tabs.create({url:chrome.runtime.getURL('preview.html')+'?previewId='+encodeURIComponent(previewId)});}
 async function message(msg,sender){
  const base=chrome.runtime.getURL('');assertUiOperation(msg,sender,chrome.runtime.id,base);
- if(msg.type.startsWith('import.')){if(msg.type!=='import.end'&&!await selection.has('csdn'))throw Error('请先在设置中启用 CSDN');if(busy)throw Error('正在执行发布任务，请稍后导入');return importMessage(msg);}
+ if(msg.type.startsWith('import.')){
+  if(busy||changingSelection)throw Error('正在执行任务或更新平台，请稍后导入');
+  return importMessage(msg,selection);
+ }
  if(msg.type==='status')return {connected:bridge.ready,error:bridge.error,version:VERSION,instanceId:bridge.instanceId,...await storage.get(['selectedPreview'])};
  if(msg.type==='connect'){await bridge.connect(true);return {connecting:true};}
  if(msg.type==='refresh'){const result=await refreshAccounts();void drain().catch(()=>{});return result;}

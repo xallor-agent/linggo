@@ -3,6 +3,7 @@ const MAX_DOCUMENT=10*1024*1024;
 export function parseMarkdown(text){
  if(new TextEncoder().encode(text).length>MAX_DOCUMENT)throw Error('Markdown 超过 10 MiB');
  if(!text.trim())throw Error('Markdown 文件为空');
+ text=text.replace(/\r\n?/g,'\n');
  const tokens=marked.lexer(text), sources=new Set();
  marked.walkTokens(tokens,token=>{
   if(token.type==='image')sources.add(token.href);
@@ -12,10 +13,11 @@ export function parseMarkdown(text){
 }
 export function rewriteMarkdown(parsed,mapping){
  function rewrite(token){
-  if(token.type==='image'&&mapping[token.href])return `![${(token.text||'').replace(/[\\\[\]]/g,'\\$&')}](${mapping[token.href]}${token.title?' "'+token.title.replace(/"/g,'&quot;')+'"':''})`;
+  if(mapping.has(token))return '\n\n![]('+mapping.get(token)+')\n\n';
+  if(token.type==='image'&&mapping.get(token.href))return `![${(token.text||'').replace(/[\\\[\]]/g,'\\$&')}](${mapping.get(token.href)}${token.title?' "'+token.title.replace(/"/g,'&quot;')+'"':''})`;
   if(token.type==='html'){
    const doc=new DOMParser().parseFromString(token.raw,'text/html');let changed=false;
-   for(const img of doc.querySelectorAll('img'))if(mapping[img.getAttribute('src')]){img.setAttribute('src',mapping[img.getAttribute('src')]);changed=true;}
+   for(const img of doc.querySelectorAll('img'))if(mapping.get(img.getAttribute('src'))){img.setAttribute('src',mapping.get(img.getAttribute('src')));changed=true;}
    return changed?doc.body.innerHTML:token.raw;
   }
   let out='',offset=0;
@@ -39,5 +41,39 @@ export function richHtml(markdown){
    node.removeAttribute(attr.name);
   }
  }
+ if(!doc.body.textContent.trim()&&!doc.body.querySelector('img[src]'))throw Error('转换后正文为空，请检查文档');
  return doc.body.innerHTML;
+}
+
+// Compare detached copies only. textContent alone joins adjacent paragraphs and ignores <br>.
+function signature(html){
+ const {body}=new DOMParser().parseFromString(html,'text/html');
+ const blocks='h1,h2,h3,h4,h5,h6,table,tr,pre,blockquote,ul,ol,li';
+ const code=Array.from(body.querySelectorAll('pre'),el=>el.textContent.replace(/\r\n/g,'\n').trim());
+ for(const el of body.querySelectorAll(blocks+',p,div,section,figure,figcaption,th,td,br')){
+  el.before(' ');
+  el.after(' ');
+ }
+ return {
+  text:body.textContent.replace(/\s+/g,' ').trim(),
+  images:Array.from(body.querySelectorAll('img'),img=>img.getAttribute('src')),
+  blocks:Array.from(body.querySelectorAll(blocks),el=>el.tagName).join(','),
+  code:JSON.stringify(code),
+ };
+}
+
+export function verifyImport(kind,expected,actual){
+ if(kind==='markdown'){
+  const normalize=text=>text.replace(/\r\n/g,'\n').trim();
+  if(normalize(expected)!==normalize(actual))throw Error('编辑器中的 Markdown 与导入内容不一致，请核对正文。');
+  return;
+ }
+ const before=signature(expected),after=signature(actual);
+ if(before.images.length!==after.images.length)
+  throw Error('图片数量不一致：导入 '+before.images.length+' 张，编辑器中有 '+after.images.length+' 张。请核对图片。');
+ if(before.images.some((src,i)=>!src||src!==after.images[i]))
+  throw Error('图片地址或顺序发生变化，请核对图片。');
+ if(before.code!==after.code)throw Error('代码块与导入内容不一致，请核对代码。');
+ if(before.text!==after.text)throw Error('编辑器中的文字与导入内容不一致，请核对正文。');
+ if(before.blocks!==after.blocks)return '文字和图片地址已核对，编辑器调整了排版，请检查标题、列表和表格。';
 }

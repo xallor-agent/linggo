@@ -80,7 +80,7 @@
  * @property {AuthMode} authMode
  * @property {PlatformCapability[]} capabilities
  * @property {string[]} hostPermissions  Documented for agents; must match manifest
- * @property {boolean} [manualImport]  Current-page import capability
+ * @property {(command: string, payload: object) => Promise<object>} [manualImport]  Current-page import capability
  * @property {string} [note]             Extra UI hint (server platforms)
  * @property {string} [transportSpecId]  declarative DNR spec in shared/transport.js
  * @property {string} [mediaProviderId]  browser MediaProvider id in platforms/media/
@@ -114,6 +114,7 @@
  *
  * @typedef {Object} MediaProvider
  * @property {string} id
+ * @property {(source: string) => Promise<string>} [upload]  Single image, reject on failure
  * @property {(input: { markdown?: string, html?: string }) => Promise<{ markdown?: string, html?: string, warnings?: string[] }>} materialize
  *   Soft-fail contract: upload errors → warnings + keep original src (never abort article).
  *   Process markdown and/or html as needed; unused fields pass through.

@@ -150,7 +150,7 @@ function renderPlatforms(states) {
       row.append(toast);
     }
 
-    if(p.manualImport){const button=document.createElement('button');button.type='button';button.className='login-btn';button.textContent='导入';button.dataset.manualImport=p.id;button.disabled=true;button.onclick=safe(()=>importer.open());row.append(button);}
+    if(p.manualImport){const button=document.createElement('button');button.type='button';button.className='login-btn';button.textContent='导入';button.dataset.manualImport=p.id;button.disabled=true;button.onclick=safe(()=>importer.open(p.id));row.append(button);}
     list.append(row);
   }
  void importer.refresh();

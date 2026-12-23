@@ -13,7 +13,7 @@ Chrome/Edge MV3 本地发布扩展：工具栏打开原有平台侧栏，Preview
 - `platforms/<platform>/`：平台身份、传输、草稿/发布实现；`media/`：可复用图床处理；`shared/`：通用会话、能力与错误处理。
 - `local/release.js`：发行打包生成的安装地址及固定 SHA 安装命令，不手改未经验证的下载地址。
 
-Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。手动导入的浏览器解析在 `import/markdown.js`，使用本地打包的 marked，不引入 Node/Puppeteer。扩展展示冻结产物，不改稿；只执行平台必需的传输。独立网页编辑平台不恢复。
+Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` 完成。手动导入的浏览器解析在 `import/markdown.js`，使用本地打包的 marked；富文本 Mermaid 由 Formatter 的离线隔离页脚本生成 SVG，复用本地 SVG 转 PNG，不引入 Node/Puppeteer。扩展展示冻结产物，不改稿；只执行平台必需的传输。独立网页编辑平台不恢复。
 
 ## 连接和授权
 
@@ -68,13 +68,13 @@ Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` �
 
 侧栏正常登录状态复用绿色账号名，不加「可用」前缀。必要的能力限制/凭证错误仍保留；没有账号名的 Official 配置显示「已连接」。
 
-## 手动导入（扩展 1.6.0）
+## 手动导入
 
-`import/` 是公共文件/目录授权与导入调度模块，CSDN 在 registry 声明 manualImport，`platforms/csdn/editor.js` 限定目标编辑器。仅 popup 可调用 import.*，不依赖 CLI/Agent；不开放任意本机路径读取或任意页面脚本。
+`import/` 是公共文件/目录授权与导入调度模块，CSDN 和知乎在 registry 声明各自的 manualImport 编辑器命令，分别由 `platforms/csdn/editor.js` 与 `platforms/zhihu/editor.js` 限定目标编辑器。仅 popup 可调用 import.*，不依赖 CLI/Agent；不开放任意本机路径读取或任意页面脚本。
 
-只在 editor.csdn.net/md 或 mp.csdn.net/mp_blog/creation/editor（可带数字文章 ID）启用。MD 使用社区 pre.editor__inner 输入管线；富文本使用真实 CSDN 部署中的 CKEDITOR.instances.editor/window.editorxx，等待 setData callback 后 getData 读回，不用任意 contenteditable。未就绪/只读/非正文实例禁用。手动与 Agent 写入互斥；正文指纹/目标页/账号变化停止。导入前原正文备份存入扩展本地，仅写入失败时显示下载入口；不点击保存或发布，网站自动保存按其自身行为。
+只在 CSDN 已支持编辑页或 `zhuanlan.zhihu.com/write`、`/p/<数字 ID>/edit` 启用。CSDN MD 使用社区 pre.editor__inner 输入管线，富文本使用真实 CKEditor 实例；知乎使用当前 Draft 编辑器模型的 `resetWithValue`/`toHTML`，不直接赋值任意 contenteditable。未就绪/只读/非正文实例禁用。手动与 Agent 写入互斥；正文指纹/目标页/账号变化停止。导入前原正文备份存入扩展本地，仅写入失败时显示下载入口；不点击保存或发布。
 
-编辑器适配只能用实际证据扩充，不凭截图猜全站已支持。隔离浏览器脚本 `scripts/verify-manual-import.cjs` 使用可控页面/上传响应、实际扩展消息与目录句柄；不是用户真实账号验收。
+编辑器适配只能用实际证据扩充，不凭截图猜全站已支持。隔离浏览器脚本 `scripts/verify-manual-import.cjs` 使用可控页面（含知乎 Draft 模型）/上传响应、实际扩展消息与目录句柄；不是用户真实账号验收。
 
 手动导入不提供授权管理界面；目录按钮、映射输入、权限列表和忘记授权控件均已删除。按文件需要触发系统授权，浏览器缺少有效手势时只提供一次「继续授权」入口。授权句柄自动复用，不向用户暴露内部目录映射。
 

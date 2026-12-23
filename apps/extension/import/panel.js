@@ -1,20 +1,22 @@
-import {parseMarkdown,rewriteMarkdown,richHtml} from './markdown.js';
+import {cachedImageUpload} from '../platforms/media/image-data.js';
+import {parseMarkdown,rewriteMarkdown,richHtml,verifyImport} from './markdown.js';
 import {planDirectoryAccess,findCoveringDirectory,directoryBinding,resolveImage,imageData,loadDirectories,saveDirectories} from './files.js';
 export function initImportPanel(send){
- const $=id=>document.getElementById(id);let target=null,fileHandle=null,prepared=null,roots=[],busy=false,cancelled=false,sessionId=null,pendingAccess=null;
+ const $=id=>document.getElementById(id);let target=null,fileHandle=null,prepared=null,roots=[],busy=false,cancelled=false,pendingAccess=null;
  const message=(text,bad=false)=>{$('importStatus').textContent=text;$('importStatus').style.color=bad?'var(--bad)':'var(--muted)';};
- const controls=value=>{busy=value;for(const id of ['importPick','importAuthorize','importReplace','importRun'])$(id).disabled=value;};
+ const controls=value=>{busy=value;for(const id of ['importPick','importAuthorize','importReplace'])$(id).disabled=value;};
  async function analyze(){
-  prepared=null;pendingAccess=null;$('importAuthorize').hidden=true;$('importRun').disabled=true;if(!fileHandle)return;
+  prepared=null;pendingAccess=null;$('importAuthorize').hidden=true;if(!fileHandle)return;
   const file=await fileHandle.getFile();if(!/\.(md|markdown)$/i.test(file.name))throw Error('请选择 Markdown 文件');
+  message('正在读取文档和图片…');
   const parsed=parseMarkdown(await file.text()),plan=planDirectoryAccess(parsed.sources),images=new Map(),missing=[];let bytes=file.size;
   $('importFile').textContent=file.name;
   for(const source of parsed.sources){
+   if(cancelled)return;
    if(/^https?:/i.test(source))continue;
    try{const data=/^data:/i.test(source)?source:await imageData(await resolveImage(fileHandle,source,roots));bytes+=data.length;if(bytes>100*1024*1024)throw Error('文档与图片超过 100 MiB');images.set(source,data);}
    catch(e){missing.push(e.message);if(e.code==='ASSET_ACCESS')pendingAccess={plan};}
   }
-  $('importFile').textContent=file.name;
   if(missing.length){
    if(pendingAccess){
     const covering=await findCoveringDirectory(fileHandle,plan,roots);
@@ -24,7 +26,7 @@ export function initImportPanel(send){
    }else message(missing.slice(0,4).join('\n'),true);
    return;
   }
-  prepared={parsed,images};message(`已就绪：${images.size} 张本地图片。点击导入后上传图片并填入当前${target.kind==='markdown'?' Markdown':'富文本'}编辑器。`);$('importRun').disabled=false;
+  prepared={parsed,images,bytes};
  }
  async function safely(fn){try{await fn();}catch(e){if(e.name!=='AbortError')message(e.message,true);}}
  async function authorize(){
@@ -45,31 +47,76 @@ export function initImportPanel(send){
    throw e;
   }
  }
- $('importPick').onclick=()=>safely(async()=>{
+ $('importPick').onclick=()=>safely(()=>run(async()=>{
   [fileHandle]=await window.showOpenFilePicker({multiple:false,types:[{description:'Markdown',accept:{'text/markdown':['.md','.markdown']}}]});
   await analyze();
   // A second picker requires transient activation; never loop or manufacture a gesture.
-  if(pendingAccess&&navigator.userActivation?.isActive)await authorize();
- });
- $('importAuthorize').onclick=()=>safely(authorize);
- $('importBackup').onclick=()=>safely(async()=>{const {manualImportBackup:backup}=await chrome.storage.local.get('manualImportBackup');if(!backup)throw Error('尚无导入备份');const url=URL.createObjectURL(new Blob([backup.content],{type:backup.kind==='markdown'?'text/markdown':'text/html'}));const a=document.createElement('a');a.href=url;a.download='CSDN-导入前备份.'+(backup.kind==='markdown'?'md':'html');a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);});
+  if(!cancelled&&pendingAccess&&navigator.userActivation?.isActive)await authorize();
+ }));
+ $('importAuthorize').onclick=()=>safely(()=>run(authorize));
+ $('importReplace').onchange=()=>safely(run);
+ $('importBackup').onclick=()=>safely(async()=>{const {manualImportBackup:backup}=await chrome.storage.local.get('manualImportBackup');if(!backup)throw Error('尚无导入备份');const url=URL.createObjectURL(new Blob([backup.content],{type:backup.kind==='markdown'?'text/markdown':'text/html'}));const a=document.createElement('a');a.href=url;a.download=backup.platformName+'-导入前备份.'+(backup.kind==='markdown'?'md':'html');a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);});
  $('importClose').onclick=()=>{if(busy){cancelled=true;message('正在停止；已上传图片会保留，不会继续写入正文。');return;}$('manualImport').classList.remove('open');$('manualImport').setAttribute('aria-hidden','true');prepared=null;fileHandle=null;};
- $('importRun').onclick=()=>safely(async()=>{
-  if(!prepared||busy)return;if(!target.empty&&!$('importReplace').checked){message('请确认替换当前编辑器正文',true);return;}
-  cancelled=false;controls(true);$('importClose').textContent='停止';
+ async function run(prepare){
+  if(busy||(!prepare&&!prepared))return;
+  let sessionId;cancelled=false;controls(true);$('importClose').textContent='停止';
   try{
+   if(prepare){prepared=null;message('');await prepare();}
+   if(cancelled||!prepared)return;
+   if(!target.empty&&!$('importReplace').checked){message('请确认替换当前编辑器正文');return;}
+   const {parsed,images,bytes}=prepared;
+   prepared=null;
+   let size=bytes;
+   if(target.kind==='richtext'){
+    for(const token of parsed.tokens){
+     if(token.type!=='code'||token.lang?.trim().toLowerCase()!=='mermaid')continue;
+     message('正在本地渲染 Mermaid…');
+     const {renderDiagram}=await import('./diagram.js');
+     const png=await renderDiagram(token.text);
+     if(cancelled)throw Error('已停止，正文未导入。');
+     size+=png.length;
+     if(size>100*1024*1024)throw Error('文档与图片超过 100 MiB');
+     images.set(token,png);
+    }
+   }
    sessionId=(await send('import.begin',{target,replace:$('importReplace').checked})).sessionId;
-   const mapping={};let n=0;const cache=new Map();
-   for(const [source,data] of prepared.images){if(cancelled)throw Error('已停止，当前正文未导入');message(`正在上传图片 ${++n}/${prepared.images.size}`);if(!cache.has(data))cache.set(data,(await send('import.upload',{sessionId,data})).url);mapping[source]=cache.get(data);}
+   const mapping=new Map();let n=0;
+   const total=new Set(images.values()).size;
+   const upload=cachedImageUpload(async data=>{
+    message(`正在上传图片 ${++n}/${total}`);
+    return (await send('import.upload',{sessionId,data})).url;
+   });
+   for(const [source,data] of images){
+    if(cancelled)throw Error('已停止，当前正文未导入');
+    mapping.set(source,await upload(data));
+   }
    if(cancelled)throw Error('已停止，当前正文未导入');
-   const markdown=rewriteMarkdown(prepared.parsed,mapping),html=richHtml(markdown);
-   message('正在写入当前编辑器…');try{await send('import.write',{sessionId,markdown,html});}catch(e){$('importBackup').hidden=target.empty;throw e;}prepared=null;$('importBackup').hidden=true;message('导入完成。请在 CSDN 编辑器中核对内容；扩展未点击保存或发布。');
-  }finally{if(sessionId)await send('import.end',{sessionId}).catch(()=>{});sessionId=null;controls(false);$('importRun').disabled=!prepared;$('importClose').textContent='关闭';}
- });
- return {async open(){
-  const selected=await send('import.inspect');if(!selected.supported)throw Error('请在当前 CSDN Markdown 或已支持的富文本编辑器中导入');target=selected;roots=await loadDirectories();
-  $('manualImport').classList.add('open');$('manualImport').setAttribute('aria-hidden','false');$('importTitle').textContent=target.kind==='markdown'?'导入到 Markdown 编辑器':'导入到富文本编辑器';
-  $('importReplaceRow').hidden=target.empty;$('importReplace').checked=false;fileHandle=null;prepared=null;$('importFile').textContent='未选择文档';$('importRun').disabled=true;
+   const markdown=rewriteMarkdown(parsed,mapping);
+   const body=target.kind==='markdown'?markdown:richHtml(markdown);
+   $('importClose').disabled=true;
+   message('正在写入当前编辑器…');
+   try{
+    const actual=await send('import.write',{sessionId,body});
+    sessionId=null;
+    const notice=verifyImport(target.kind,body,actual);
+    if(notice){$('importBackup').hidden=target.empty;message(notice);return;}
+   }
+   catch(e){$('importBackup').hidden=target.empty;throw e;}
+   $('importBackup').hidden=true;
+   message(`导入完成。请在 ${target.platformName} 编辑器中核对内容；扩展未点击保存或发布。`);
+  }finally{
+   if(cancelled)prepared=null;
+   if(sessionId)await send('import.end',{sessionId}).catch(()=>{});
+   controls(false);
+   $('importClose').disabled=false;
+   $('importClose').textContent='关闭';
+  }
+ }
+ return {async open(id){
+  if(busy)return;
+  const selected=await send('import.inspect',{platformId:id});if(!selected.supported)throw Error('请在当前平台已支持的编辑器中导入');target=selected;roots=await loadDirectories();
+  $('manualImport').classList.add('open');$('manualImport').setAttribute('aria-hidden','false');$('importTitle').textContent='导入到 '+target.platformName+(target.kind==='markdown'?' Markdown 编辑器':' 富文本编辑器');
+  $('importReplaceRow').hidden=target.empty;$('importReplace').checked=false;fileHandle=null;prepared=null;$('importFile').textContent='未选择文档';
   pendingAccess=null;$('importAuthorize').hidden=true;$('importBackup').hidden=true;message('');
- },async refresh(){const buttons=document.querySelectorAll('[data-manual-import]');if(!buttons.length)return;let state;try{state=await send('import.inspect');}catch{}for(const button of buttons){button.disabled=busy||!state?.supported;button.title=state?.supported?'导入本地 Markdown 和图片':'当前页面没有可导入的 CSDN 编辑器';}}};
+ },async refresh(){const buttons=document.querySelectorAll('[data-manual-import]');if(!buttons.length)return;for(const button of buttons){let state;try{state=await send('import.inspect',{platformId:button.dataset.manualImport,probe:true});}catch{}button.disabled=busy||!state?.supported;button.title=state?.supported?'导入本地 Markdown 和图片':'当前页面没有可导入的编辑器';}}};
 }
