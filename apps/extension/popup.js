@@ -2,6 +2,7 @@ import {initImportPanel} from './import/panel.js';
 import { platformIconUrl } from './platforms/shared/platform-icons.js';
 import { initWechatSettings } from './local/wechat-settings.js';
 import { WINDOWS_INSTALL_COMMAND, RELEASE_URL } from './local/release.js';
+import { pendingJobActions } from './local/pending-actions.js';
 let platformMeta=[],platformStates={},rowToast=null,bridgeConnected=false;
 const $=id=>document.getElementById(id);
 async function send(type,params={}){const r=await chrome.runtime.sendMessage({type,...params});if(!r?.ok)throw Error(r?.error||'后台未响应');return r.data;}
@@ -172,12 +173,12 @@ async function recent(){
   const card=textNode('div','','pending-item');const platform=platformMeta.find(p=>p.id===job.platform)?.name||job.platform;
   card.append(textNode('div',job.title,'pending-title'),textNode('div',`${platform} · ${job.identity} · ${job.actionLabel||(job.mode==='publish'?'公开发布':'保存草稿')}`,'pending-meta'));
   if(job.actionDetail)card.append(textNode('div',job.actionDetail,'pending-meta'));
-  const actions=textNode('div','','pending-actions');
-  if(job.status==='awaiting_confirmation'){
-   const confirm=textNode('button',job.actionLabel|| (job.mode==='publish'?`发布到${platform}`:`保存${platform}草稿`),'pill-btn primary');confirm.dataset.confirmJob=job.jobId;
-   confirm.onclick=safe(async()=>{confirm.disabled=true;try{await rpc('intent.confirm',{jobId:job.jobId,intentHash:job.intentHash});setFeedback('已确认，正在处理','ok');await recent();}finally{confirm.disabled=false;}});actions.append(confirm);
-   const cancel=textNode('button','取消','pill-btn');cancel.onclick=safe(async()=>{await rpc('job.cancel',{jobId:job.jobId,requestId:crypto.randomUUID()});await recent();});actions.append(cancel);
-  }else actions.append(textNode('span',taskLabels[job.status],'pending-meta'));
+   const actions=textNode('div','','pending-actions');const available=pendingJobActions(job);
+   if(available.includes('confirm')){
+    const confirm=textNode('button',job.actionLabel|| (job.mode==='publish'?`发布到${platform}`:`保存${platform}草稿`),'pill-btn primary');confirm.dataset.confirmJob=job.jobId;
+    confirm.onclick=safe(async()=>{confirm.disabled=true;try{await rpc('intent.confirm',{jobId:job.jobId,intentHash:job.intentHash});setFeedback('已确认，正在处理','ok');await recent();}finally{confirm.disabled=false;}});actions.append(confirm);
+   }else actions.append(textNode('span',taskLabels[job.status],'pending-meta'));
+   if(available.includes('cancel')){const cancel=textNode('button','取消','pill-btn');cancel.onclick=safe(async()=>{await rpc('job.cancel',{jobId:job.jobId,requestId:crypto.randomUUID()});await recent();});actions.append(cancel);}
   for(const [i,ref] of (job.previewId?[{id:job.previewId}]:(job.previewRefs||[])).entries()){const preview=textNode('button',i?'预览 '+(i+1):'预览','pill-btn');preview.onclick=safe(()=>send('open-preview',{previewId:ref.id}));actions.append(preview);}card.append(actions);$('pendingItems').append(card);
  }
  $('pendingSection').hidden=!$('pendingItems').childElementCount;

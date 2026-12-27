@@ -26,7 +26,15 @@ linggo publish PREVIEW_ID --account ACCOUNT_REF --mode draft --request-id articl
 linggo status JOB_ID --json
 ```
 
-在扩展侧栏核对目标并点击一次确认。CLI 不能代替用户确认。分类/专栏等发布参数由 Agent 通过 `--input params.json` 提供 `taxonomy` 对象。
+`publish` 本身就是明确投递指令：本地后台创建一次有效的 `ready` 任务，扩展作为 CLI 到平台的桥梁自动执行。草稿模式只写入平台草稿箱；公开必须显式指定 `--mode publish`。侧栏可查看状态和取消，不要求重复确认。分类/专栏等发布参数由 Agent 通过 `--input params.json` 提供 `taxonomy` 对象。
+
+只有用户希望在扩展中参与预览和确认时，才使用显式的人工交互模式：
+
+```bash
+linggo publish PREVIEW_ID --account ACCOUNT_REF --mode draft --require-confirmation --request-id article-manual-1 --json
+```
+
+此时任务为 `awaiting_confirmation`，扩展侧栏显示冻结预览及确认/取消；人确认后任务才转为 `ready` 并由扩展执行。
 
 `submitted` 是平台受理，不能当已公开；`outcome_unknown` 表示需要到平台核实最后操作。任务保存阶段证据和已知外部 ID。
 
@@ -39,6 +47,6 @@ linggo cancel JOB_ID --json
 linggo retry JOB_ID --json
 ```
 
-取消已执行任务不能撤回平台请求。重试创建新的待确认任务，不会自动再次发布；未知结果只有用户已核实并明确接受重复风险时才使用 `--acknowledge-unknown`。回执上报可重传，平台写不自动重传。
+取消已执行任务不能撤回平台请求。失败任务不会自动重试；只有 Agent 在用户确认后再次运行 `retry` 才会生成新的可执行任务；需要人工在扩展确认时给 `retry` 加 `--require-confirmation`。未知结果只有用户已核实并明确接受重复风险时才使用 `--acknowledge-unknown`。回执上报可重传，平台写不自动重传。
 
 备份时先停止空闲后台，再备份完整 LINGGO_HOME。旧 v1.0 数据目录不自动迁移或删除，旧任务不会自动执行；需要的文章从源文件重新提交。

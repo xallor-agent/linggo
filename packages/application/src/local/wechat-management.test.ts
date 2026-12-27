@@ -48,7 +48,7 @@ test('cover stays within authorized asset root; metadata and cover are frozen in
  const sibling=temp();fs.writeFileSync(path.join(sibling,'outside.png'),Buffer.from(img.split(',')[1],'base64'));
  await assert.rejects(collectContent(path.join(dir,'article.md'),{cover:path.relative(dir,path.join(sibling,'outside.png'))}),/授权目录/);
 });
-test('management jobs require exact confirmation, deduplicate writes, and use completed outcome',async()=>{
+test('management jobs become ready for the executor, deduplicate writes, and use completed outcome',async()=>{
  let writes=0;const dir=temp();const service=new LocalService({dataDir:dir,request:async(url)=>{const p=new URL(String(url)).pathname;if(p.endsWith('stable_token'))return Response.json({access_token:'private',expires_in:7200});if(p.endsWith('/get'))return Response.json(target);writes++;return Response.json({errcode:0});}});
  const cli={role:'cli' as const,clientId:'cli',sessionId:'cli'},ext={role:'extension' as const,clientId:'ext',instanceId:'ext',sessionId:'ext'};
  await service.dispatch('wechat.config.save',{appId:'wx-test',appSecret:'secret'},ext);
@@ -59,10 +59,9 @@ test('management jobs require exact confirmation, deduplicate writes, and use co
  await assert.rejects(service.dispatch('wechat.action.create',input,cli),/新版扩展/);
  await service.dispatch('account.snapshot',{platforms:[{platform:'wechat_oa',identity:'wx-test',available:true,capabilities:['draft','publish','manage']}]},ext);
  await assert.rejects(service.dispatch('wechat.action.create',input,ext),/CLI/);
- const job=await service.dispatch('wechat.action.create',input,cli);assert.equal(job.actionLabel,'删除草稿');assert.equal(job.status,'awaiting_confirmation');assert.equal(writes,0);
+ const job=await service.dispatch('wechat.action.create',input,cli);assert.equal(job.actionLabel,'删除草稿');assert.equal(job.status,'ready');assert.ok(job.executionKey);assert.equal(writes,0);
  assert.equal((await service.dispatch('wechat.action.create',input,cli)).id,job.id);
- await assert.rejects(service.dispatch('intent.confirm',{jobId:job.id,intentHash:job.intentHash},cli),/Extension/);
- const ready=await service.dispatch('intent.confirm',{jobId:job.id,intentHash:job.intentHash},ext);
+ const ready=job;
  await service.dispatch('wechat.execute',{jobId:job.id,executionKey:ready.executionKey},ext);
  let result;for(let i=0;i<100;i++){result=await service.dispatch('job.get',{jobId:job.id},cli);if(result.status==='completed')break;await new Promise(r=>setTimeout(r,10));}
  assert.equal(result.status,'completed');assert.equal(writes,1);await service.dispatch('wechat.execute',{jobId:job.id,executionKey:ready.executionKey},ext);assert.equal(writes,1);

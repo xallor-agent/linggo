@@ -118,7 +118,7 @@ export class LocalService {
                 const {account,action,previews}=prepared;
                 const mode=action.operation==='draft.create'?'draft':action.operation==='draft.publish'?'publish':'manage';
                 const intent={platform:'wechat_oa',accountRef:account.accountRef,identity:account.identity,instanceId:account.instanceId,destinationId:this.destinationId,mode,action,previewRefs:previews.map((x:RecordData)=>({id:x.id,hash:x.artifactHash}))};
-                const key=id('job');return this.saveJob({...intent,id:key,jobId:key,intentId:id('intent'),intentHash:hash(intent),...actionSummary(action),title:action.targetTitle||previews.map((x:RecordData)=>x.title).join(' / '),status:'awaiting_confirmation',stages:[],createdAt:new Date().toISOString()});
+                const key=id('job');const manual=p.requireConfirmation===true;return this.saveJob({...intent,id:key,jobId:key,intentId:id('intent'),intentHash:hash(intent),...actionSummary(action),title:action.targetTitle||previews.map((x:RecordData)=>x.title).join(' / '),...(manual?{status:'awaiting_confirmation'}:{status:'ready',executionKey:id('execution')}),stages:[],createdAt:new Date().toISOString()});
             },async()=>{
                 const account=this.officialAccount(p.accountRef),action=normalizeAction(p);
                 if(!account.capabilities.includes('manage'))fail('EXTENSION_UPDATE_REQUIRED','请重新加载支持文章管理的新版扩展');
@@ -178,7 +178,8 @@ export class LocalService {
                     fail('UNSUPPORTED_MODE', 'Select supported draft or publish mode');
                 const intent = { previewId: preview.id, artifactHash: preview.artifactHash, accountRef: account.accountRef, identity: account.identity, instanceId: account.instanceId, platform: preview.platform, mode: p.mode, taxonomy: p.taxonomy || {}, destinationId: this.destinationId };
                 const key = id('job');
-                return this.saveJob({ ...intent, id: key, jobId: key, intentId: id('intent'), intentHash: hash(intent), title: preview.title, status: 'awaiting_confirmation', stages: [], createdAt: new Date().toISOString() });
+                const manual = p.requireConfirmation === true;
+                return this.saveJob({ ...intent, id: key, jobId: key, intentId: id('intent'), intentHash: hash(intent), title: preview.title, ...(manual ? { status: 'awaiting_confirmation' } : { status: 'ready', executionKey: id('execution') }), stages: [], createdAt: new Date().toISOString() });
             });
             case 'jobs.list': return { jobs: await Promise.all(this.list('job').filter(j => SUPPORTED_PLATFORMS.includes(j.platform)&&(c.role === 'cli' || j.instanceId === c.instanceId)).map(j=>j.platform==='wechat_oa'&&j.status==='submitted'?this.dispatch('job.get',{jobId:j.id},c):j)) };
             case 'job.get': {
@@ -203,7 +204,7 @@ export class LocalService {
                         fail('VERSION_CONFLICT', 'Confirmation version mismatch');
                     if (['executing', 'outcome_unknown', ...terminal].includes(j.status) && j.executionKey)
                         return j;
-                    if (j.status === 'ready' && Date.now() < Date.parse(j.confirmationExpiresAt))
+                    if (j.status === 'ready' && (!j.confirmationExpiresAt || Date.now() < Date.parse(j.confirmationExpiresAt)))
                         return j;
                     if (j.status !== 'awaiting_confirmation' && j.status !== 'ready')
                         fail('STATE_CONFLICT', 'Job cannot be confirmed');
@@ -228,7 +229,7 @@ export class LocalService {
                     }
                     if (j.status !== 'ready')
                         fail('STATE_CONFLICT', 'Job is not ready');
-                    if (Date.now() >= Date.parse(j.confirmationExpiresAt)) {
+                    if (j.confirmationExpiresAt && Date.now() >= Date.parse(j.confirmationExpiresAt)) {
                         j.status = 'awaiting_confirmation';
                         j.blockedReason = 'confirmation_expired';
                         this.saveJob(j);
@@ -314,8 +315,8 @@ export class LocalService {
                 j.stopRequested = true; return this.saveJob(j); });
             case 'job.retry': return this.mutate(p, c, method, () => { const j = this.job(p, c); if(!SUPPORTED_PLATFORMS.includes(j.platform))fail('UNSUPPORTED_PLATFORM','平台已停止支持'); if (!['failed', 'outcome_unknown', 'cancelled'].includes(j.status))
                 fail('STATE_CONFLICT', 'Only failed, unknown or cancelled jobs can be retried'); if (j.status === 'outcome_unknown' && !p.acknowledgeUnknown)
-                fail('UNKNOWN_RISK', 'Unknown outcome requires explicit duplicate risk acknowledgement'); const key = id('job'); const copy: RecordData = { ...j, id: key, jobId: key, intentId: id('intent'), status: 'awaiting_confirmation', stages: [], createdAt: new Date().toISOString(), retryOf: j.id }; for (const k of ['executionKey', 'executionSession', 'confirmationExpiresAt', 'result', 'error', 'receiptHash', 'stopRequested', 'blockedReason'])
-                delete copy[k]; return this.saveJob(copy); });
+                fail('UNKNOWN_RISK', 'Unknown outcome requires explicit duplicate risk acknowledgement'); const key = id('job'); const manual = p.requireConfirmation === true; const copy: RecordData = { ...j, id: key, jobId: key, intentId: id('intent'), stages: [], createdAt: new Date().toISOString(), retryOf: j.id }; for (const k of ['executionKey', 'executionSession', 'confirmationExpiresAt', 'result', 'error', 'receiptHash', 'stopRequested', 'blockedReason'])
+                delete copy[k]; return this.saveJob({ ...copy, ...(manual ? { status: 'awaiting_confirmation' } : { status: 'ready', executionKey: id('execution') }) }); });
             case 'request.status': {
                 const r = this.db.get<{
                     response: string;

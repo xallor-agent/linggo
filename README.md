@@ -1,6 +1,6 @@
 # Linggo · 灵构
 
-**CLI + Skill + 浏览器扩展**，把本地 Agent 创作的 Markdown 送到平台预览、确认和投递。
+**CLI + Skill + 浏览器扩展**，把本地 Agent 创作的 Markdown 送到平台预览，并由扩展投递到目标平台。
 
 ## 使用流程
 
@@ -8,7 +8,7 @@
 2. 在浏览器所在 Windows 电脑执行发行版安装命令，安装用户级 CLI 和共享 `~/.agents/skills/linggo/`。
 3. CLI 启动服务后，扩展自动连接。
 4. Agent 调用 CLI 提交文章，扩展打开完整平台预览。
-5. 核对平台、账号、草稿/公开模式后，在侧栏确认。
+5. 核对平台、账号、草稿/公开模式后执行 `publish`；CLI 创建可执行任务，扩展自动投递。
 6. CLI 和扩展查询同一任务账本；失败不自动再次发布。
 
 Linggo 自有账号、订阅、付费和 AI 审核留待后续开发，本版没有相应占位登录或收费入口。发布平台的登录态仍由浏览器扩展读取。
@@ -38,7 +38,7 @@ pnpm cli publish PREVIEW_ID --account ACCOUNT_REF --mode draft --json
 pnpm cli status JOB_ID --json
 ```
 
-上面的 publish 仅创建待确认任务，用户必须在扩展中确认。用户级发行包安装后直接使用 `linggo` 替代 `pnpm cli`。
+`publish` 是明确的投递指令：默认创建可执行任务，扩展作为本地 CLI 与平台之间的桥梁自动执行。`--mode draft` 停在草稿箱；公开必须显式指定 `--mode publish`。只有需要人在扩展侧栏参与预览和确认时，才显式加 `--require-confirmation`。用户级发行包安装后直接使用 `linggo` 替代 `pnpm cli`。
 
 ## 当前边界
 

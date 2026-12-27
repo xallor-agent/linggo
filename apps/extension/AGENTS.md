@@ -1,6 +1,6 @@
 # Linggo 扩展 — Agent 操作指南
 
-Chrome/Edge MV3 本地发布扩展：工具栏打开原有平台侧栏，Preview 标签页仅阅读正文。安装弹窗和齿轮设置保持紧凑，发布确认在侧栏待确认任务行完成。AI 审核和 Linggo 自有账户体系延后。
+Chrome/Edge MV3 本地发布扩展：本地 CLI 与各平台之间的 BestEffort 桥梁。工具栏打开原有平台侧栏，Preview 标签页仅阅读正文。CLI `publish`/`retry` 默认创建 ready 任务，扩展自动执行；仅 `--require-confirmation` 任务停在侧栏展示预览并提供确认/取消。AI 审核和 Linggo 自有账户体系延后。
 
 ## 模块职责
 
@@ -20,7 +20,7 @@ Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` �
 1. 扩展主动连接 `ws://127.0.0.1:<port>/`；不使用旧 HTTP claim/complete 队列。
 2. 每 socket 生成新 clientNonce，验证挑战和 serverProof。首次自动登记限固定扩展身份，后续认证固定本机 secret；secret 不写日志、URL 或云同步。
 3. stale socket 的消息不能改变当前会话。配对只允许已声明的工作区访问，不是发布授权。
-4. `intent.confirm` 仅允许同扩展侧栏 `popup.html` 来源；网页/content script 不得调用确认。后台仍需核验 job/instance/hash。
+4. CLI 的 `publish.create`/`job.retry` 默认生成带一次性 `executionKey` 的 ready 任务，扩展收到变更后自动执行。`requireConfirmation:true` 生成 awaiting_confirmation；扩展侧 `intent.confirm` 只允许同扩展侧栏 `popup.html` 来源，网页/content script 不得调用确认。后台仍需核验 job/instance/hash。
 5. `job.start` 返回本次首次许可后，先持久化 consumed，再调用平台。重复许可/旧执行键绝不重新执行。
 6. 回执 ACK 后可以清理大载荷，执行标记保留。重连只恢复查询/回执，不自动重发平台写请求。
 7. 发生外部副作用后丢失结果，报告 outcome_unknown；不因客户端超时判成“没有发布”。
@@ -52,7 +52,7 @@ Agent 路径的 Markdown→HTML、图表等内容转换在 `@linggo/formatter` �
 
 - 预览 iframe 使用 sandbox，脚本/远程资源关闭；不把文章 HTML 注入高权限扩展页面。
 - 当前文章来自明确 previewId，不自动抓取当前网站正文或切换用户正在确认的目标。
-- CLI 创建发布意图，侧栏仅显示冻结文章、平台、账号和模式，并提供确认/取消；不同模式的待确认任务不能静默合并。预览页不得创建任务、确认、取消或重试。
+- CLI 默认创建可执行发布意图，扩展自动认领并执行；侧栏显示冻结文章、平台、账号、模式和运行状态，并提供取消。显式 `requireConfirmation` 任务在侧栏逐项显示预览与确认/取消，不同模式不能静默合并。预览页不得创建任务、确认、取消或重试。
 - 未知结果重试由 CLI 明确处理；界面不提供重复的重试流程，基础操作不调用系统弹框。
 - 状态和提示使用业务原因，不用 HTTP/DNR/XSRF 技术猜测覆盖平台明确错误。
 

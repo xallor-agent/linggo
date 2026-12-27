@@ -4,7 +4,7 @@
 
 - CLI 前台通过用户级 IPC 请求内置后台；发布账本由 `LocalService` 写入 SQLite。
 - 扩展通过配对 WebSocket 双向认证；不能恢复旧 HTTP claim/complete 消费路径。
-- `intent.confirm` 仅扩展侧栏可调用，预览页仅允许读取预览；发布意图创建和重试只能通过 CLI。单次许可在外部写之前持久化；断开后不重放平台写。
+- CLI 的 `publish.create` 与 `job.retry` 默认创建带一次性 `executionKey` 的 `ready` 任务，扩展自动认领执行；显式传 `requireConfirmation` 时创建 `awaiting_confirmation`，由扩展侧栏提供预览、确认或取消，确认后才进入 ready。`intent.confirm` 只允许扩展侧栏调用，预览页仅允许读取预览。单次许可在外部写之前持久化；断开后不重放平台写。
 - 原始 Markdown、冻结产物、预览与投递分清；后续修改文件不覆盖原产物。
 - 账号判断由扩展适配器拥有；缺乏稳定身份时停止。使用真实平台既有只读接口，不能新增写探测。
 - 程序只校验执行必要条件。Linggo 自有账户、AI 审核、付费留待后续开发。
