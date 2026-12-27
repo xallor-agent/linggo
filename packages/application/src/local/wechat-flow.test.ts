@@ -3,7 +3,7 @@ import {LocalService} from './index.js';
 const cli={role:'cli' as const,clientId:'cli',sessionId:'cli'};
 const ext={role:'extension' as const,clientId:'ext',instanceId:'browser',sessionId:'session'};
 const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jH9sAAAAASUVORK5CYII=';
-test('CLI preview -> confirm -> official executor -> submitted -> published; duplicate start never writes twice',async()=>{
+test('CLI preview -> ready bridge job -> official executor -> submitted -> published; duplicate start never writes twice',async()=>{
  const calls:string[]=[];
  const service=new LocalService({dataDir:fs.mkdtempSync(path.join(os.tmpdir(),'wechat-flow-')),request:async(url)=>{
   const endpoint=new URL(String(url)).pathname;calls.push(endpoint);
@@ -15,8 +15,9 @@ test('CLI preview -> confirm -> official executor -> submitted -> published; dup
  const {platforms}=await service.dispatch('platforms.list',{},cli);
  const preview=await service.dispatch('preview.create',{requestId:'p',platform:'wechat_oa',title:'测试文章',bodyMarkdown:`![封面](${png})\n\n正文`},cli);
  const job=await service.dispatch('publish.create',{requestId:'j',previewId:preview.id,accountRef:platforms[0].accountRef,mode:'publish'},cli);
+ assert.equal(job.status,'ready');assert.ok(job.executionKey);
  await assert.rejects(service.dispatch('wechat.execute',{jobId:job.id,executionKey:'fake'},ext),/Invalid/);
- const ready=await service.dispatch('intent.confirm',{jobId:job.id,intentHash:job.intentHash},ext);
+ const ready=job;
  const params={jobId:job.id,executionKey:ready.executionKey};
  await Promise.all([service.dispatch('wechat.execute',params,ext),service.dispatch('wechat.execute',params,ext)]);
  let result;for(let i=0;i<100;i++){result=await service.dispatch('job.get',{jobId:job.id},cli);if(result.status==='published')break;await new Promise(r=>setTimeout(r,10));}

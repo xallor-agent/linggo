@@ -16,19 +16,31 @@ async function fixture() {
     const job = await service.dispatch('publish.create', create, cli);
     return { service, dir, preview, create, job };
 }
-test('publish idempotence, CLI cannot confirm, cancel/start races and atomic attempt', async () => {
+test('publish creates one ready bridge job, cancel/start races and atomic attempt', async () => {
     const { service, create, job } = await fixture();
     assert.equal((await service.dispatch('publish.create', create, cli)).jobId, job.jobId);
+    assert.equal(job.status, 'ready');
+    assert.ok(job.executionKey);
     await assert.rejects(service.dispatch('publish.create', { ...create, mode: 'publish' }, cli), /conflict/i);
-    await assert.rejects(service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, cli), /extension/i);
     const [a, b] = await Promise.all([service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, ext), service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, ext)]);
-    assert.equal(a.executionKey, b.executionKey);
+    assert.equal(a.executionKey, job.executionKey);
+    assert.equal(b.executionKey, job.executionKey);
     await service.dispatch('job.cancel', { requestId: 'cancel', jobId: job.id }, cli);
     await assert.rejects(service.dispatch('job.start', { jobId: job.id, executionKey: a.executionKey, identity: 'user1' }, ext), /cancel|ready/i);
 });
+test('requireConfirmation keeps a job awaiting until the extension side panel confirms', async () => {
+    const { service, create } = await fixture();
+    const job = await service.dispatch('publish.create', { ...create, requestId: 'publish-manual', requireConfirmation: true }, cli);
+    assert.equal(job.status, 'awaiting_confirmation');
+    assert.equal(job.executionKey, undefined);
+    await assert.rejects(service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, cli), /extension/i);
+    const ready = await service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, ext);
+    assert.equal(ready.status, 'ready');
+    assert.ok(ready.executionKey);
+});
 test('only one start, wrong identity refuses, replay receipt after disconnect does not execute', async () => {
     const { service, job } = await fixture();
-    const ready = await service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, ext);
+    const ready = job;
     await assert.rejects(service.dispatch('job.start', { jobId: job.id, executionKey: ready.executionKey, identity: 'other' }, ext), /account/i);
     const args = { jobId: job.id, executionKey: ready.executionKey, identity: 'user1' };
     assert.equal((await service.dispatch('job.start', args, ext)).allowed, true);
@@ -40,18 +52,22 @@ test('only one start, wrong identity refuses, replay receipt after disconnect do
     assert.equal((await service.dispatch('job.result', receipt, ext)).status, 'drafted');
     await assert.rejects(service.dispatch('job.result', { ...receipt, outcome: 'published' }, ext), /conflict/i);
 });
-test('restart preserves unknown and original request result; retry never inherits confirmation', async () => {
+test('restart preserves unknown and original request result; retry creates a fresh bridge execution', async () => {
     const { service, dir, job } = await fixture();
-    const ready = await service.dispatch('intent.confirm', { jobId: job.id, intentHash: job.intentHash }, ext);
+    const ready = job;
     await service.dispatch('job.start', { jobId: job.id, executionKey: ready.executionKey, identity: 'user1' }, ext);
     const restored = new LocalService({ dataDir: dir });
     assert.equal((await restored.dispatch('job.get', { jobId: job.id }, cli)).status, 'outcome_unknown');
     assert.equal((await restored.dispatch('request.status', { requestId: 'publish-1' }, cli)).response.jobId, job.id);
     await assert.rejects(restored.dispatch('job.retry', { jobId: job.id, requestId: 'retry' }, cli), /unknown|risk/i);
     const retry = await restored.dispatch('job.retry', { jobId: job.id, requestId: 'retry2', acknowledgeUnknown: true }, cli);
-    assert.equal(retry.status, 'awaiting_confirmation');
+    assert.equal(retry.status, 'ready');
     assert.notEqual(retry.jobId, job.id);
-    assert.equal(retry.executionKey, undefined);
+    assert.ok(retry.executionKey);
+    assert.notEqual(retry.executionKey, job.executionKey);
+    const manualRetry = await restored.dispatch('job.retry', { jobId: job.id, requestId: 'retry3', acknowledgeUnknown: true, requireConfirmation: true }, cli);
+    assert.equal(manualRetry.status, 'awaiting_confirmation');
+    assert.equal(manualRetry.executionKey, undefined);
 });
 test('other browser cannot read/confirm bound job or impersonate result', async () => {
     const { service, job } = await fixture();

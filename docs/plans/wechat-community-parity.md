@@ -36,11 +36,11 @@
 | 向指定用户发送图文预览 | message/mass/preview | wechat preview send，openid/wxname 二选一 |
 | 封面/正文图/图片消息素材 | material/add_material、media/uploadimg | 由冻结预览准备，任务执行时上传 |
 
-作者、摘要、原文链接、评论/仅粉丝评论、独立封面、news/newspic 参数进入 preview 的 wechat 对象与 artifactHash。预览展示这些值。多图文以 1–8 个 previewIds 顺序组成；图片消息单独创建。管理动作继续使用侧栏已有待确认卡片，不创建另一套管理界面。
+作者、摘要、原文链接、评论/仅粉丝评论、独立封面、news/newspic 参数进入 preview 的 wechat 对象与 artifactHash。预览展示这些值。多图文以 1–8 个 previewIds 顺序组成；图片消息单独创建。管理动作由 CLI 明确创建可执行任务，扩展后台桥接执行，不创建另一套管理界面。
 
 ## 验证边界
 
-自动契约测试覆盖上述字段、HTTP 方法、明确成功回执、失败/未知结果、不重复执行、目标变更停止、封面路径边界、元数据冻结、段落保留、多图文顺序。接口请求遵照官方文档与社区源码；没有以真实账号执行修改、删除或手机消息发送。这些实际操作只能在用户明确选择目标并确认后验证。
+自动契约测试覆盖上述字段、HTTP 方法、明确成功回执、失败/未知结果、不重复执行、目标变更停止、封面路径边界、元数据冻结、段落保留、多图文顺序。接口请求遵照官方文档与社区源码；没有以真实账号执行修改、删除或手机消息发送。这些实际操作只能在用户明确选择目标并发起 CLI 操作后验证。
 
 官方文档：[草稿更新](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_draft_update.html)、[草稿详情](https://developers.weixin.qq.com/doc/subscription/api/draftbox/draftmanage/api_getdraft.html)、[已发布详情](https://developers.weixin.qq.com/doc/subscription/api/public/api_freepublishgetarticle.html)、[删除已发布文章](https://developers.weixin.qq.com/doc/subscription/api/public/api_freepublishdelete.html)、[手机预览](https://developers.weixin.qq.com/doc/subscription/api/notify/message/api_preview.html)。
 

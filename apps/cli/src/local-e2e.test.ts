@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { WebSocket } from 'ws';
 import { LocalService } from '@linggo/application';
 import { startDaemon, rpc, proofFor, TRUSTED_ORIGIN } from './runtime.js';
-test('CLI to daemon to authenticated executor: frozen preview, confirmation, stages and receipt', async () => {
+test('CLI to daemon to authenticated executor: frozen preview, bridge-ready job, stages and receipt', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'linggo-local-e2e-'));
     const daemon = await startDaemon(() => new LocalService({ dataDir: dir }), dir, 0);
     let ws: WebSocket | undefined;
@@ -20,6 +20,7 @@ test('CLI to daemon to authenticated executor: frozen preview, confirmation, sta
             resolve: (v: any) => void;
             reject: (v: any) => void;
         }>();
+        let changedEvents = 0;
         const clientNonce=crypto.randomBytes(32).toString('hex');let transcript='',secret='';
         socket.on('open',()=>socket.send(JSON.stringify({type:'hello',clientNonce})));
         const connected = new Promise<void>((resolve, reject) => { socket.on('message', raw => {
@@ -33,6 +34,7 @@ test('CLI to daemon to authenticated executor: frozen preview, confirmation, sta
                 if(m.type==='enrolled') { secret=m.secret; }
                 if(m.type==='ready') { assert.ok(secret); assert.equal(m.serverProof,proofFor(secret,'server:'+transcript));resolve(); }
                 if(m.type==='error')reject(Error(m.error.message));
+                if(m.type==='event'&&m.method==='changed')changedEvents++;
                 if(m.type==='response'){const p=pending.get(m.requestId);if(p){pending.delete(m.requestId);m.ok?p.resolve(m.data):p.reject(Error(m.error.message));}}
             }catch(e){reject(e);}
         });socket.on('error',reject);});
@@ -42,9 +44,10 @@ test('CLI to daemon to authenticated executor: frozen preview, confirmation, sta
         const preview = await rpc(dir, 'preview.create', { requestId: 'p1', platform: 'csdn', title: '本地测试', bodyMarkdown: '# 本地测试\n\n**冻结正文**', assets: [] });
         assert.match(preview.previewHtml, /冻结正文/);
         const draft = await rpc(dir, 'publish.create', { requestId: 'j1', previewId: preview.id, accountRef: accounts.platforms[0].accountRef, mode: 'draft' });
-        await assert.rejects(rpc(dir, 'intent.confirm', { jobId: draft.id, intentHash: draft.intentHash }), /Extension/);
-        const confirmed = await call('intent.confirm', { jobId: draft.id, intentHash: draft.intentHash });
-        const args = { jobId: draft.id, executionKey: confirmed.executionKey, identity: 'test-user' };
+        assert.equal(draft.status, 'ready');
+        assert.ok(draft.executionKey);
+        assert.ok(changedEvents > 0);
+        const args = { jobId: draft.id, executionKey: draft.executionKey, identity: 'test-user' };
         const permit = await call('job.start', args);
         assert.equal(permit.allowed, true);
         assert.equal(permit.job.delivery.contentHtml, preview.contentHtml);

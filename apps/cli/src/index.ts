@@ -83,7 +83,7 @@ async function main() {
         return;
     }
     if (!args.length || args.includes('--help'))
-        return { commands: ['setup', 'connect [revoke|reset INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish', 'status JOB', 'jobs', 'wechat draft list|get|count|create|update|delete|publish --account REF', 'wechat article list|get|delete --account REF', 'wechat preview send --id MEDIA --openid OPENID|--wxname NAME --account REF', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
+        return { commands: ['setup', 'connect [revoke|reset INSTANCE]', 'doctor', 'platforms', 'preview FILE --platform ID', 'preview status|show ID', 'preview list', 'publish PREVIEW --account REF --mode draft|publish [--require-confirmation]', 'status JOB', 'jobs', 'wechat draft list|get|count|create|update|delete|publish --account REF [--require-confirmation]', 'wechat article list|get|delete --account REF [--require-confirmation]', 'wechat preview send --id MEDIA --openid OPENID|--wxname NAME --account REF [--require-confirmation]', 'request status REQUEST', 'wait JOB --timeout 30', 'retry JOB [--require-confirmation]', 'cancel JOB', 'config get|set', 'bridge status|stop'], deferred: ['Linggo accounts', 'AI audit'] };
     if (args[0] === 'setup') {
         await ensureDaemon();
         const skill = installSkill();
@@ -123,6 +123,7 @@ async function main() {
             if(value('--previews'))params.previewIds=value('--previews')!.split(',');
             if(value('--openid'))params.openid=value('--openid');
             if(value('--wxname'))params.wxname=value('--wxname');
+            if(args.includes('--require-confirmation'))params.requireConfirmation=true;
             if(!params.accountRef)throw err('INVALID_INPUT','必须明确 --account');
             break;
         }
@@ -156,6 +157,8 @@ async function main() {
         case 'publish':
             method = 'publish.create';
             params = { ...params, previewId: args[1], accountRef: value('--account') || params.accountRef, mode: value('--mode') || params.mode };
+            if (args.includes('--require-confirmation'))
+                params.requireConfirmation = true;
             if (!params.mode || !params.accountRef)
                 throw err('INVALID_INPUT', '必须明确 --account 和 --mode draft|publish');
             break;
@@ -180,6 +183,8 @@ async function main() {
             method = 'job.retry';
             params.jobId = args[1];
             params.acknowledgeUnknown = args.includes('--acknowledge-unknown');
+            if (args.includes('--require-confirmation'))
+                params.requireConfirmation = true;
             break;
         case 'wait': {
             const seconds = Number(value('--timeout') || 30);

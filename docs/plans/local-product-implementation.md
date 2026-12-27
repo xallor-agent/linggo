@@ -1,6 +1,6 @@
 # Local product implementation contract
 
-Scope: user-level CLI + shared Skill + extension popup/preview/options + local publishing. Linggo accounts, AI review/billing deferred. Existing browser platform identities remain necessary. No automatic platform writes before user confirmation.
+Scope: user-level CLI + shared Skill + extension popup/preview/options + local publishing. Linggo accounts, AI review/billing deferred. Existing browser platform identities remain necessary. The extension is the BestEffort bridge from local CLI to platform: CLI `publish`/`retry` explicitly authorizes one ready job and the extension executes it by default. `requireConfirmation:true` is the explicit opt-in state for human preview/confirmation in the extension side panel.
 
 ## Shared runtime protocol (implementation agreement)
 
@@ -18,15 +18,15 @@ Methods:
 - `preview.create` (CLI): `{requestId,title,bodyMarkdown,sourceRef?,platform,assets:[{source,base64,mime}]}`. CLI reads local files; content module provides collection helper. Return Preview.
 - `preview.list` -> Preview summaries; `preview.get` `{previewId}` -> full Preview. `preview.show` `{previewId}` -> preview.
 - `platforms.list` -> `{platforms:[Account]}`; `account.snapshot` extension `{platforms:[{platform,name,identity,displayName,available,capabilities:['draft','publish'],error?,loginUrl?}]}`. service adds accountRef/instanceId/observedAt; ignore missing identity for writes.
-- `publish.create` CLI OR extension `{requestId,previewId,accountRef,mode:'draft'|'publish',taxonomy?:object}` -> Job awaiting_confirmation.
+- `publish.create` CLI `{requestId,previewId,accountRef,mode:'draft'|'publish',taxonomy?:object}` -> Job ready + executionKey.
 - `jobs.list` -> `{jobs:Job[]}`; `job.get` `{jobId}` -> Job.
-- `intent.confirm` extension `{jobId,intentHash}` -> Job ready + executionKey. Atomic by job irrespective requestId; binds confirmation instance.
+- `intent.confirm` extension sidepanel only for `requireConfirmation` awaiting_confirmation jobs `{jobId,intentHash}` -> Job ready + executionKey. Atomic by job irrespective requestId; binds extension instance.
 - `job.start` extension `{jobId,executionKey,identity}` -> `{allowed:boolean,job:Job}`; identity must match account, session exact; repeated start returns allowed:false. Permission state persisted first. allowed job includes frozen `delivery` object with title/contentHtml/contentMarkdown/platform/deliveryMode/taxonomy/jobId/clientDeliveryKey=executionKey + account identity.
 - `job.block` extension `{jobId,code,message}` -> Job; only before execution; leaves ready unless confirmation invalid.
 - `job.stage` extension `{jobId,executionKey,stage,evidence}` -> Job; persists stage evidence scoped to bound instance/session.
 - `job.result` extension `{jobId,executionKey,outcome:'drafted'|'published'|'submitted'|'failed'|'outcome_unknown',result?,error?}` -> Job; idempotent receipts, no new side effects. Matching instance may replay saved receipt after reconnect.
 - `job.cancel` CLI/extension `{requestId,jobId}` -> Job; prestart cancelled; executing stopRequested.
-- `job.retry` CLI/extension `{requestId,jobId,acknowledgeUnknown?:boolean}` -> new Job awaiting_confirmation (old preserved).
+- `job.retry` CLI `{requestId,jobId,acknowledgeUnknown?:boolean}` -> new Job ready + new executionKey (old preserved).
 - `request.status` `{requestId}` -> `{found,response?}` namespace by authenticated clientId.
 - `config.get` -> `{revision,previewAutoShow}`; `config.set` `{revision,previewAutoShow}` -> config.
 
